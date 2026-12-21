@@ -1,94 +1,75 @@
-# Containerized TF2 competitive game servers (ETF2L 6v6, modern logs/stats)
+# TF2 game servers
 
-## Context
-The tf2sa repo today holds only the stats website: a .NET backend that ingests the logs.tf API into DuckDB, plus an Angular frontend. It runs in Docker Compose on one EC2 host. There's no game server capability, and no plans for one, in the repo.
+Status (2026-12-21): built and tested locally. Nothing is deployed yet.
 
-**Goal:** deployable, versioned containers that run TF2 dedicated servers to the ETF2L 6v6 standard, with modern logs and stats plugins.
+**Goal:** run any number of TF2 servers of different types (6v6, highlander, MGE, pub and
+later others) for the South African community, on the website's EC2 host.
 
-**Constraints:**
-- The game servers are fully independent of the website, with a separate host, separate deploys and no runtime dependency.
-- Code and config live in a new `gameserver/` folder in this repo.
-- The website deployment stays as it is.
+- How it works and how to run it: [gameserver/README.md](../../gameserver/README.md)
+- Why it's built this way: [ADR 0010](../decisions/0010-gameserver-hosting.md)
 
-The only link to the site is indirect. Servers upload matches to logs.tf, and if their uploader Steam ID is added to `LogsTF:Uploaders` in `dotnet/TF2SA.Web/appsettings.json`, tf2sa picks them up. That's a config line, not a dependency.
+## Rollout
 
-## Approach
-Build a **thin image on top of `melkortf/tf2-competitive`**.
+1. **One MGE server.** It's the lightest type to host: three maps, no demos, and it's useful
+   with two players. It proves the image, the deploy workflow, tokens and the network.
+2. **One 6v6 server.** Play a real match and check the logs.tf log, the demos.tf demo and
+   SourceTV. Measure CPU during it.
+3. **Highlander and pub**, once CPU, memory and disk figures show there's room, or on a
+   larger instance.
 
-**Why that base image:**
-- It's the de-facto maintained competitive srcds image, rebuilt when TF2 updates.
-- It already bundles MetaMod, SourceMod and the ETF2L/RGL/UGC configs.
-- It bundles the competitive plugin set: `logstf`, `supstats2`, `medicstats`, `recordstv`, `demostf`, `tf2-comp-fixes`, `improved-match-timer`, `pause`, `etf2l whitelist` and `mapdownloader`.
+Each step is one line in `servers.yml`, one entry in the secret, and a deploy of that server.
 
-**What our layer adds:**
-- Our `server.cfg` overrides, motd, map cycle and pool.
-- Any extra plugins.
-- A pinned version.
+## Sizing the host
 
-During implementation I'll check the exact env var names and bundled plugins against the image's README and pin a specific tag/digest. I'll use `latest` only behind a deliberate bump.
+Update this as we measure. It covers the game servers only; add the website's own use, which
+`gameserver/scripts/check-host.sh` reports.
 
-### Files (new, all under `gameserver/`)
-- **`Dockerfile`**
-  - `FROM ghcr.io/melkortf/tf2-competitive:<pinned>`.
-  - `COPY cfg/ → tf/cfg/`, `COPY addons/ → tf/addons/sourcemod/plugins/` for optional extras.
-  - OCI labels (source and revision).
-- **`cfg/tf2sa_server.cfg`:** our defaults, exec'd from server.cfg via the image's hook. It covers:
-  - Tickrate and rate settings (`sv_minrate`/`maxrate`, `sv_mincmdrate 66`, etc.).
-  - `mp_tournament 1` and `tv_enable 1`.
-  - `logstf_title`/`logstf_midgameupload`.
-  - A default `exec etf2l_6v6_5cp`.
-- **`cfg/mapcycle.txt` and `motd.txt`:** the current ETF2L 6v6 map pool (cp_process_f12, cp_gullywash_f9, cp_sunshine, cp_granary_pro, koth_product_final, cp_metalworks, cp_snakewater_final1, koth_bagel… exact pool confirmed at implementation). `mapdownloader` fetches anything missing from the maps CDN.
-- **`docker-compose.yml`:**
-  - One service per server instance (`tf2-1`, `tf2-2`, …) from the same image `ghcr.io/deradoza/tf2sa-gameserver:${GAMESERVER_VERSION}`.
-  - `network_mode: host`, which is standard for srcds (UDP performance, correct public IP). Each instance gets its own ports via env: `PORT` 27015/27025…, `STV_PORT` 27020/27030…, `CLIENT_PORT`.
-  - `env_file: [.env, tf2-N.env]` for shared settings plus per-server ones.
-  - `restart: unless-stopped`.
-  - A named volume per instance for `tf/logs` and `tf/demos`, so demos survive restarts.
-- **`.env.example` / `tf2-1.env.example`:** document every setting.
-  - **Shared:** `LOGS_TF_APIKEY`, `DEMOS_TF_APIKEY`, `SERVER_HOSTNAME` prefix, `STV_NAME`.
-  - **Per server:** `SERVER_TOKEN` (Steam GSLT, one per server), `SERVER_PASSWORD`, `RCON_PASSWORD`, `STV_PASSWORD`, ports.
-- **`scripts/bootstrap-host.sh`:**
-  - Install Docker CE and the compose plugin on fresh Ubuntu.
-  - Create `~/tf2sa-gameserver/`.
-  - Open UFW for UDP game ports, TCP RCON and the STV port per instance.
-- **`README.md`:** the operator runbook. Covers:
-  - Adding a server, switching config (`rcon exec etf2l_6v6_koth`) and changing maps.
-  - Updating when TF2 patches: bump the pin, rebuild, deploy between matches.
-  - AWS setup.
-- **`.github/workflows/gameserver.yml`:**
-  - **`build`** (on push to main touching `gameserver/**`, plus PR builds without push):
-    - Build the image and push it to GHCR as `sha-<short>` and `latest` (`packages: write`, `GITHUB_TOKEN`).
-    - Smoke-test that the container starts and srcds reaches "VAC secure mode is activated".
-  - **`deploy`:** `workflow_dispatch` only, with a `version` input defaulting to the latest sha.
-    - Deploys are manual on purpose, so a merge never restarts a server mid-match. Rollback is the same action with an older tag.
-    - Runs in the `gameserver` GitHub Environment, with secrets `GAMESERVER_HOST`, `GAMESERVER_SSH_KEY`, the API keys, and GSLTs and passwords per server.
-    - Steps:
-      1. scp `docker-compose.yml` to the host.
-      2. Write `.env` and `tf2-N.env` from secrets (`chmod 600`), including `GAMESERVER_VERSION`.
-      3. Run `docker compose pull && up -d --remove-orphans && image prune -f`.
-      4. Verify that `docker compose ps` is healthy.
-- **`docs/decisions/00xx-gameserver-hosting.md`:** an ADR for the base image choice, the independence from the site and the manual-deploy policy, following the existing ADR format in `docs/decisions/`. Also link it from `docs/README.md` and `AGENTS.md` if they index areas.
+| Item | Size | Basis |
+|------|------|-------|
+| Image, shared by all servers | 6.2 GB | measured |
+| Room for a second image during an update | 6.2 GB | measured |
+| Maps: MGE | 0.21 GB | measured |
+| Maps: 6v6 / highlander / pub | 0.21 / 0.18 / 0.23 GB | measured |
+| Container logs, per server | up to 0.1 GB | configured limit |
+| Demos, per match | 0.07–0.13 GB | three 6v6 demos on demos.tf, 27–49 minutes |
+| Memory, per idle server | 0.65 GB, with a brief 1.4 GB seen in the first minute | measured |
+| Memory, MGE after five map changes with 12 bots | peaked at 0.76–0.84 GB, so each server is capped at 1.2 GB | measured, but not with real players |
+| Memory and CPU with players | unknown | measure in steps 1 and 2 |
 
-### AWS (manual, documented in README)
-- **Instance:** a separate EC2 instance in **af-south-1 (Cape Town)** for SA ping, compute-optimized `c7i.large` (2 vCPU covers 1–2 6v6 servers at 66 tick), Ubuntu 24.04, 40 GB+ gp3. The image is about 10 GB with TF2.
-- **Networking:**
-  - An Elastic IP.
-  - A security group allowing UDP 27015-27035 plus TCP 27015/27025 (RCON) from the internet, and SSH limited to the operator IP and GitHub Actions.
-- **Cost:** can be stopped between match nights to save money. Compose `restart: unless-stopped` brings the servers back on boot.
+| Stage | Disk | Memory (idle) |
+|-------|------|---------------|
+| MGE only | 13 GB | 0.7 GB |
+| One of each type | 14 GB, plus demos | 2.6 GB |
+| One of each type, after 100 matches | about 24 GB | 2.6 GB |
 
-## Verification
-1. **Local build:** `docker compose -f gameserver/docker-compose.yml build`, then start `tf2-1` with a dev `.env`. A GSLT is optional for a LAN test.
-2. **Connect:** in TF2 console, `connect <host>:27015`. Check:
-   - `sm plugins list` shows logstf, supstats2, medicstats, demostf, recordstv and comp-fixes loaded.
-   - `rcon exec etf2l_6v6_5cp` applies (check `mp_timelimit`, `mp_winlimit` and the whitelist).
-3. **Short match:** `mp_tournament` ready-up, play briefly, end the match. Confirm:
-   - A log appears on logs.tf with supstats detail (heals, airshots, medic stats).
-   - The demo uploads to demos.tf.
-   - SourceTV is reachable on 27020.
-4. **CI:** the PR build passes. After merge, GHCR shows `tf2sa-gameserver:sha-*`. A `workflow_dispatch` deploy brings the servers up on the EC2 host, and redeploying an older tag works as a rollback.
-5. **Optional:** add the server's logs.tf uploader ID to `LogsTF:Uploaders` so matches appear on tf2sa.co.za.
+**For the upgrade:** add 30 GB of disk for game servers on top of what the website uses. An
+EBS volume can be grown later without downtime, but not shrunk. Demos are deleted
+after 30 days once the cleanup below exists; until then they set the long-term need. Also:
 
-## Open items to confirm during implementation
-- Exact env var names and bundled plugins in the current `melkortf/tf2-competitive` image.
-- The current ETF2L 6v6 map pool for the season.
-- How many servers to run initially (the plan assumes 2).
+- Choose an x86-64 instance type. TF2 servers don't run on ARM (Graviton: `t4g`, `c7g`).
+- Changing the instance type stops the website for a few minutes. Its public address changes
+  too, unless it's an Elastic IP.
+
+## Demos and logs (build before step 2)
+
+Decided 2026-12-21: no backup of our own. demos.tf and logs.tf are the archive. In a spot
+check, demos from 2020 onwards were still available and those from 2016 and 2018 had been
+deleted; logs from 2015 onwards were available.
+
+The host still needs a cleanup: delete demos and server logs older than 30 days. That leaves
+time to rescue a demo whose upload failed. MGE and pub record nothing, so step 1 doesn't need it.
+
+## Before step 1
+
+- Run the host check and open the ports (see the README's host setup).
+- Create the `gameserver` GitHub Environment, limited to `main`, with its secrets, and a Steam
+  token for the server. Creating environments needs the repo owner (DeradoZA).
+- Make the GHCR package public after the first build on `main`.
+
+## Not yet verified
+
+- The workflow on GitHub, and the host's free disk, memory and Docker version.
+- Joining with a TF2 client, including map downloads.
+- CPU use with players.
+- Uploads to logs.tf and demos.tf.
+- The 6v6 and highlander map lists against the current ETF2L season.

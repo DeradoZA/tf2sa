@@ -39,6 +39,9 @@ flowchart TB
     certvol -.->|mounted| proxy
 ```
 
+The same host is also planned to run the TF2 game servers, as a separate Compose project
+(`tf2sa-gameserver`). See [gameserver/README.md](../../gameserver/README.md).
+
 ### Container roles
 
 | Container | Image | Ports | Notes |
@@ -83,7 +86,9 @@ production, `environment.development.ts` (`https://localhost:5001/api/v1`) for d
 
 ## CI/CD pipelines (GitHub Actions)
 
-Two workflows in `.github/workflows/`:
+Two workflows in `.github/workflows/` build and deploy the website. A third,
+`gameserver.yml`, handles the [game servers](../../gameserver/README.md), and changes to
+those alone don't trigger a website deploy:
 
 ```mermaid
 flowchart LR

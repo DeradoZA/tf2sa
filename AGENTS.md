@@ -64,6 +64,7 @@ These trip up newcomers and automated changes most often:
 | Change an ingested field | [ingestion-pipeline.md](docs/architecture/ingestion-pipeline.md) + [docs/stats.md](docs/stats.md) |
 | Add a community uploader | [ADR 0007](docs/decisions/0007-curated-uploader-allowlist.md) (`LogsTF.Uploaders` config) |
 | Build / run / test | [onboarding.md](docs/onboarding.md) |
+| TF2 game servers | [gameserver/README.md](gameserver/README.md) + [ADR 0010](docs/decisions/0010-gameserver-hosting.md) |
 
 ## Working agreement
 
