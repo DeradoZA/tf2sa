@@ -64,9 +64,10 @@ can start without it: the free disk holds well over 50 matches. Build it before 
 ## Before step 1
 
 - Run the host check and open the ports (see the README's host setup).
-- Create the `gameserver` GitHub Environment, limited to `main`, with its secrets, and a Steam
+- Create the `gameserver` GitHub Environment, limited to `main` and `plan/gameserver`, with its secrets, and a Steam
   token for the server. Creating environments needs the repo owner (DeradoZA).
-- Make the GHCR package public after the first build on `main`.
+- Make the GHCR package public after the first published build.
+- After the proof of concept, allow publishing and deploys from `main` only.
 
 ## Not yet verified
 

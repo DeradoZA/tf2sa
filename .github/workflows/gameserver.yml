@@ -2,10 +2,14 @@ name: gameserver
 
 # Builds and deploys the TF2 game servers (gameserver/). They share the website's host, but
 # not its deploys (ci.yml/cd.yml).
-#   build:  PRs and pushes to main that touch gameserver/**. Publishes to GHCR from main only.
-#   deploy: manual and from main only, so nothing unmerged reaches the host and a merge
-#           never restarts a server mid-match. It uses main's servers.yml and the image
-#           tag given. Roll back with an older tag.
+#   build:  PRs and pushes to main that touch gameserver/**. Publishes to GHCR.
+#   deploy: manual, so a merge never restarts a server mid-match. It uses the servers.yml of
+#           the branch it runs on and the image tag given. Roll back with an older tag.
+#
+# TODO(after the POC): publish and deploy from main only, so nothing unmerged reaches the host.
+#   1. In both "if: ... # POC" lines of the build job, keep only: github.event_name == 'push'
+#   2. In the deploy job's "if", add: && github.ref == 'refs/heads/main'
+#   3. Limit the gameserver GitHub Environment to main.
 
 on:
   pull_request:
@@ -62,7 +66,7 @@ jobs:
           gameserver/scripts/smoke-test.sh
 
       - name: log in to GHCR
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') # POC
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -70,15 +74,18 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: push image
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') # POC
+        env:
+          # On a PR, GITHUB_SHA is a temporary merge commit. Use the branch's own.
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          tag="sha-${GITHUB_SHA::7}"
+          tag="sha-${SHA::7}"
           docker tag "$IMAGE:local" "$IMAGE:$tag"
           docker push "$IMAGE:$tag"
           echo "Deploy with version \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' # POC: any branch
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: gameserver

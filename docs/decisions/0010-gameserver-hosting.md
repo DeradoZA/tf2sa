@@ -26,7 +26,7 @@ runs on an EC2 host in Cape Town with limited storage
   registry (GHCR), workflow and deploy directory. The website's `docker compose down -v` only
   affects its own project. The only data link is indirect: tf2sa ingests logs.tf uploads if
   the uploader is allowlisted ([ADR 0007](0007-curated-uploader-allowlist.md)).
-- **Deploys are manual, from `main` only, and per server,** with an explicit image tag, so neither a merge nor
+- **Deploys are manual, from `main` only (any branch during the proof of concept), and per server,** with an explicit image tag, so neither a merge nor
   a change to one server interrupts a match on another.
 
 ## Consequences

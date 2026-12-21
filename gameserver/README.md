@@ -152,13 +152,17 @@ Upstream's own auto-update is off because it downloads about 12 GB into every co
 
 ## Deploy
 
-GitHub → Actions → **gameserver** → *Run workflow*, on `main`. Other branches are skipped:
+GitHub → Actions → **gameserver** → *Run workflow*. The button appears once the workflow is on
+`main`; before that, use `gh workflow run gameserver.yml --ref <branch> -f version=sha-… -f servers=sixes-1`.
+
+**During the proof of concept, any branch can publish and deploy.** Afterwards, limit both to
+`main`: the steps are in the TODO at the top of `.github/workflows/gameserver.yml`.
 
 - **version:** the `sha-…` tag from the build run's summary.
 - **servers:** names from `servers.yml`, or `all`. Only these restart, so name the ones
   you mean when a match is on. The workflow doesn't check for players.
 
-To roll back, deploy an older tag. The server list always comes from `main`.
+To roll back, deploy an older tag. The server list comes from the branch you run it on.
 
 It reuses the website's `EC2_HOST` and `EC2_SSH_KEY` secrets. Add these two to a `gameserver`
 GitHub Environment:
@@ -183,7 +187,8 @@ The GHCR package must be public, or the host logged in to `ghcr.io` with a read-
    27015–27114 (RCON) only to admins' addresses. If `ufw` is active, allow the same there.
 3. If the instance has an IAM role, keep it minimal and require IMDSv2: game servers use host
    networking, so a compromised plugin could reach the metadata service.
-4. Create the GitHub Environment and secrets, and limit the environment to the `main` branch.
+4. Create the GitHub Environment and secrets, and limit the environment to the `main`
+   branch, plus the branch you deploy from during the proof of concept.
    Then deploy.
 
 ## Matches on tf2sa.co.za
