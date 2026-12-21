@@ -1,0 +1,39 @@
+# One image for every TF2SA server type: a thin layer over melkortf/tf2-competitive,
+# which provides TF2 (baked in), SourceMod, the league configs and the plugins.
+# SERVER_TYPE picks a directory in types/ when the container starts.
+#
+# Dependabot opens a PR when upstream releases, usually for a TF2 patch. To bump by hand,
+# keep the tag and digest together:
+#   docker buildx imagetools inspect ghcr.io/melkortf/tf2-competitive:<tag>
+FROM ghcr.io/melkortf/tf2-competitive:4.1.19@sha256:93687c9d8b04a623058eac8682f144e957bcffa0ddcb4cc4986f0a4e0ab80cf9
+
+ARG GIT_SHA=unknown
+LABEL org.opencontainers.image.source="https://github.com/DeradoZA/tf2sa" \
+      org.opencontainers.image.revision="${GIT_SHA}" \
+      org.opencontainers.image.description="TF2SA game server"
+
+# Upstream: USER tf2, WORKDIR /home/tf2/server (= $SERVER_DIR)
+COPY --chown=tf2:tf2 cfg/ tf/cfg/
+COPY --chown=tf2:tf2 plugins/ tf/addons/sourcemod/plugins/disabled/
+COPY types/ /opt/tf2sa/types/
+COPY entrypoint.sh /opt/tf2sa/entrypoint.sh
+
+# - TF2 updates arrive only with a new base image. Upstream runs steamcmd on every start,
+#   and once the image is a patch behind, that downloads about 12 GB into each container.
+#   Stubbing steamcmd out keeps disk use flat and every server on the version we tested.
+# - Upstream's template forces SourceTV on at every map load, which makes fixstvslot reload
+#   the map in a loop on types without it. The entrypoint sets tv_enable per type instead.
+# - Plugins that only suit some types start disabled, and types opt in with PLUGINS_ON.
+# - The directories are mount points for named volumes, which take their ownership from
+#   the image, so they must belong to tf2.
+USER root
+RUN printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/share/Steam/steamcmd/steamcmd.sh" \
+ && sed -i '/^tv_enable /d' tf/cfg/server.cfg.template \
+ && printf '\nexec tf2sa_base\nexec tf2sa_type\n' >> tf/cfg/server.cfg.template \
+ && . /opt/tf2sa/types/match-plugins.env \
+ && for p in mge $MATCH_PLUGINS; do mv "tf/addons/sourcemod/plugins/$p.smx" tf/addons/sourcemod/plugins/disabled/ || exit 1; done \
+ && rm -f tf/addons/sourcemod/plugins/disabled/.gitkeep \
+ && install -d -o tf2 -g tf2 tf/demos tf/logs tf/addons/sourcemod/data/sqlite
+USER tf2
+
+ENTRYPOINT ["/opt/tf2sa/entrypoint.sh"]

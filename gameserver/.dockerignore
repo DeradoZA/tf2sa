@@ -1,0 +1,6 @@
+*
+!Dockerfile
+!entrypoint.sh
+!cfg/
+!plugins/
+!types/
