@@ -1,0 +1,16 @@
+# Every server we run. This is the only file to edit to add, change or remove one.
+#
+#   name      lowercase id: container, volumes and secrets key. Renaming starts fresh volumes.
+#   type      a directory in types/ (6v6, highlander, mge, pub)
+#   port      27015, 27025, ... 27105. A server also uses port+1, +3 and +5 (SourceTV).
+#             Fixed per server, so removing one never moves another's address.
+#   hostname  name in the server browser
+#   map       optional: start map, instead of the type's default
+#
+# Rollout starts with one lightweight server. All types share one image, so each further
+# server costs only its maps, logs and demos on disk, plus CPU and memory while running.
+servers:
+  - { name: mge-1, type: mge, port: 27015, hostname: "TF2SA MGE #1" }
+  # - { name: sixes-1, type: 6v6,        port: 27025, hostname: "TF2SA 6v6 #1" }
+  # - { name: hl-1,    type: highlander, port: 27035, hostname: "TF2SA Highlander #1" }
+  # - { name: pub-1,   type: pub,        port: 27045, hostname: "TF2SA Pub #1" }
