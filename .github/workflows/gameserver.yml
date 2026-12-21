@@ -46,6 +46,13 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
 
+      # The runner image ships Docker 29.4.2, whose seccomp profile stops 32-bit programs such
+      # as srcds from opening sockets (moby/moby#52506). Test on the host's version instead.
+      - name: set up Docker
+        uses: docker/setup-docker-action@v5
+        with:
+          version: v29.5.3
+
       - name: build image
         run: docker build gameserver/ --build-arg GIT_SHA="$GITHUB_SHA" -t "$IMAGE:local"
 

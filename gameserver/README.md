@@ -177,7 +177,8 @@ The GHCR package must be public, or the host logged in to `ghcr.io` with a read-
      [storage budget](../docs/plans/gameserver.md#sizing-the-host). A deploy refuses to pull a new image with less than 8 GB free.
    - **Memory:** 1 GB available beyond what the website uses. An idle server takes about
      650 MB. Use with players hasn't been measured.
-   - **Docker:** Compose v2.
+   - **Docker:** Compose v2, and any engine except 29.4.2, on which servers fail with "Couldn't
+     allocate any server IP port" ([moby#52506](https://github.com/moby/moby/issues/52506)).
 2. In the instance's security group, open UDP 27015–27114 (game, SourceTV). Open TCP
    27015–27114 (RCON) only to admins' addresses. If `ufw` is active, allow the same there.
 3. If the instance has an IAM role, keep it minimal and require IMDSv2: game servers use host
