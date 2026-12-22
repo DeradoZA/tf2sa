@@ -73,10 +73,18 @@ def secret(entry, key, what, min_length=0):
     return value
 
 
+SHARED_KEYS = ("rcon_password", "password", "stv_password")
+
+
 def server_env(s, secrets, dev):
     what = f"secrets for {s['name']}"
-    own = (secrets.get("servers") or {}).get(s["name"]) or {}
-    check_keys(what, own, ("rcon_password", "token", "password", "stv_password"))
+    defaults = secrets.get("defaults") or {}
+    if isinstance(defaults, dict) and "token" in defaults:
+        raise ConfigError("secrets defaults: token can't be shared; Steam allows one running server per token")
+    check_keys("secrets defaults", defaults, SHARED_KEYS)
+    entry = (secrets.get("servers") or {}).get(s["name"]) or {}
+    check_keys(what, entry, (*SHARED_KEYS, "token"))
+    own = {**defaults, **entry}  # the server's own values win
     env = {
         "SERVER_TYPE": s["type"],
         "SERVER_HOSTNAME": s["hostname"],
@@ -130,7 +138,7 @@ def compose(servers, version):
 
 def render(servers, secrets, version, out, dev=False):
     check_servers(servers)
-    check_keys("secrets", secrets, ("logs_tf_apikey", "demos_tf_apikey", "servers"))
+    check_keys("secrets", secrets, ("logs_tf_apikey", "demos_tf_apikey", "defaults", "servers"))
     if not re.fullmatch(r"[A-Za-z0-9._-]+", version):
         raise ConfigError("invalid version")
     # Build everything before touching the output, so an error leaves nothing half-written.

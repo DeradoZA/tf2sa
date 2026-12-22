@@ -92,8 +92,9 @@ docker compose -f rendered/docker-compose.yml up -d --wait mge-2
 
 **On EC2:**
 
-1. Add `mge-2` to your copy of the `GAMESERVER_SECRETS` file, with its own RCON password and
-   Steam token, and save the whole file as the secret again. GitHub never shows a saved
+1. Add `mge-2` to your copy of the `GAMESERVER_SECRETS` file, with its own Steam token, and
+   save the whole file as the secret again. It uses the RCON, join and SourceTV passwords under
+   `defaults`, unless its entry sets its own. GitHub never shows a saved
    secret, so keep that copy in a password manager.
 2. Merge the `servers.yml` line to `main`. Every server listed needs its secrets, or deploys fail.
 3. [Deploy](#deploy) with **servers** set to `mge-2`, and **version** set to the tag that's

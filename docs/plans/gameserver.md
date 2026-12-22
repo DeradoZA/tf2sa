@@ -15,7 +15,19 @@ later others) for the South African community, on the website's EC2 host.
 2. **MGE, highlander and pub**, once CPU, memory and disk figures show there's room, or on a
    larger instance. The current 2 GB of memory only fits one server.
 
-Each step is one line in `servers.yml`, one entry in the secret, and a deploy of that server.
+Each step is one line in `servers.yml`, one entry (its Steam token) in the secret, and a deploy of that server.
+
+### Steam tokens: to do before step 2
+
+The pilot uses the one token we already have. Before adding a server:
+
+- [ ] Create one token per new server on <https://steamcommunity.com/dev/managegameservers>
+      (App ID 440, memo = server name). Steam allows one running server per token; a second
+      server on the same token knocks the first off. One account can hold up to 1,000 tokens.
+- [ ] Check the pilot's token is still live. Tokens that no server logs in with for a long
+      time expire.
+- [ ] Add to the runbook: resetting the Steam account's password regenerates all its tokens,
+      so `GAMESERVER_SECRETS` must be updated and every server redeployed.
 
 ## Sizing the host
 
