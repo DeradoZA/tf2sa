@@ -113,7 +113,15 @@ jobs:
 
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/gameserver
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # Pin the key to whatever EC2_HOST holds (a name, an IP or the EC2 DNS name), so the
+          # check doesn't depend on how the host is written. Lines may be "host type key" or
+          # "type key". A different machine still fails, because its key won't match.
+          HOST="$(printf '%s' "$HOST" | tr -d '[:space:]')"
+          while read -r a b c _; do
+            if [[ "$a" =~ ^(ssh-|ecdsa-|sk-) ]]; then printf '%s %s %s\n' "$HOST" "$a" "$b"
+            elif [[ -n "${c:-}" ]]; then printf '%s %s %s\n' "$HOST" "$b" "$c"; fi
+          done <<< "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          [[ -s ~/.ssh/known_hosts ]] || { echo "EC2_KNOWN_HOSTS has no key lines"; exit 1; }
           printf '%s\n' "$SECRETS" > "$RUNNER_TEMP/secrets.yml"
 
           cd gameserver
