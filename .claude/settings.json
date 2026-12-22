@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "ask": [
+      "Bash(git am *)",
+      "Bash(git branch -D *)",
+      "Bash(git branch -M *)",
+      "Bash(git branch -d *)",
+      "Bash(git branch -f *)",
+      "Bash(git branch -m *)",
+      "Bash(git checkout -B *)",
+      "Bash(git checkout -b *)",
+      "Bash(git cherry-pick *)",
+      "Bash(git commit *)",
+      "Bash(git commit)",
+      "Bash(git commit-tree *)",
+      "Bash(git filter-branch *)",
+      "Bash(git merge *)",
+      "Bash(git pull *)",
+      "Bash(git pull)",
+      "Bash(git push *)",
+      "Bash(git push)",
+      "Bash(git rebase *)",
+      "Bash(git remote add *)",
+      "Bash(git remote remove *)",
+      "Bash(git remote set-url *)",
+      "Bash(git reset --hard *)",
+      "Bash(git revert *)",
+      "Bash(git switch -C *)",
+      "Bash(git switch -c *)",
+      "Bash(git update-ref *)",
+      "Bash(git worktree add *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh secret set *)",
+      "Bash(gh secret delete *)",
+      "Bash(gh variable set *)",
+      "Bash(gh variable delete *)",
+      "Bash(gh workflow run *)",
+      "Bash(gh run rerun *)",
+      "Bash(gh run cancel *)",
+      "Bash(ssh *)",
+      "Bash(scp *)",
+      "Bash(sftp *)",
+      "Bash(rsync *)",
+      "EnterWorktree",
+      "ExitWorktree"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/ask-before-changes.py\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}
