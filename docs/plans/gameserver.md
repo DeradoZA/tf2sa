@@ -1,6 +1,6 @@
 # TF2 game servers
 
-Status (2026-12-21): built and tested locally. Nothing is deployed yet.
+Status (2026-12-22): built and tested locally; host, ports and secrets ready for `sixes-1`. Not deployed yet.
 
 **Goal:** run any number of TF2 servers of different types (6v6, highlander, MGE, pub and
 later others) for the South African community, on the website's EC2 host.
@@ -75,15 +75,29 @@ can start without it: the free disk holds well over 50 matches. Build it before 
 
 ## Before step 1
 
-- Run the host check and open the ports (see the README's host setup).
-- Create the `gameserver` GitHub Environment, limited to `main` and `plan/gameserver`, with its secrets, and a Steam
-  token for the server. Creating environments needs the repo owner (DeradoZA).
-- Make the GHCR package public after the first published build.
-- After the proof of concept, allow publishing and deploys from `main` only.
+Done on 2026-12-22, following the README's [host setup](../../gameserver/README.md#host-setup-once):
+
+- [x] Host check passed (2026-12-21). Disk grown to 40 GB, 2 GB of swap, old images pruned.
+  Snapshot `tf2sa-before-gameserver-trial` taken first.
+- [x] UDP 27015–27020 open to everyone on the website's security group, for `sixes-1`
+  (rule described "TF2 sixes-1 game, client, Steam and SourceTV"). TCP stays closed, so RCON
+  isn't reachable from the internet.
+- [x] `gameserver` GitHub Environment created by DeradoZA, limited to `main` and
+  `plan/gameserver`, with no required reviewers.
+- [x] `EC2_KNOWN_HOSTS` and `GAMESERVER_SECRETS` saved in the environment. The secrets use
+  `defaults` for the passwords, plus one Steam token for `sixes-1`. `EC2_HOST` and
+  `EC2_SSH_KEY` are the website's repository secrets.
+- [x] GHCR package `tf2sa-gameserver` is public.
+- [ ] Deploy `sixes-1` and join with `connect tf2sa.co.za:27015`.
+- [ ] After the proof of concept, allow publishing and deploys from `main` only.
+
+The repo stays on DeradoZA's personal account for the trial, so only the owner can see its
+settings. Moving it to an organization would give admins to more people, but would change the
+image name `ghcr.io/deradoza/…`.
 
 ## Not yet verified
 
-- The workflow on GitHub, and a deploy to the host.
+- A deploy to the host. (The build and publish steps work on GitHub.)
 - Joining with a TF2 client, including map downloads.
 - CPU use with players.
 - Uploads to logs.tf and demos.tf.
