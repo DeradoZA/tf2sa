@@ -39,7 +39,7 @@ flowchart TB
     certvol -.->|mounted| proxy
 ```
 
-The same host is also planned to run the TF2 game servers, as a separate Compose project
+The same host also runs the TF2 game servers, as a separate Compose project
 (`tf2sa-gameserver`). See [gameserver/README.md](../../gameserver/README.md).
 
 ### Container roles

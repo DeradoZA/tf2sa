@@ -1,33 +1,46 @@
 #!/usr/bin/env bash
-# Boots one server of every type from the local image (tag "local") and checks each came
-# up as its type. Used by CI. The first run downloads about 800 MB of maps, which stay in
+# Boots one server of every type, and a second MGE, from the local image (tag "local") and
+# checks each came up as its type, and that a server refuses to start when it should. Used by CI. The first run downloads about 800 MB of maps, which stay in
 # the tf2sa-smoke_maps volume for the next run. KEEP=1 leaves the servers running.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 out="$(mktemp -d)"
-./scripts/render.py --dev --all-types --out "$out/rendered"
+mkdir "$out/tokens" && touch "$out/tokens/tokens.txt"
+cp docker-compose.yml "$out/"
+printf 'VERSION=local\nTOKENS_DIR=%s\n' "$out/tokens" > "$out/.env"
+printf 'RCON_PASSWORD=localtest\nALLOW_NO_TOKEN=1\n' > "$out/shared.env"
 # Separate project, so its volumes never mix with servers you run locally.
-dc() { docker compose -p tf2sa-smoke -f "$out/rendered/docker-compose.yml" "$@"; }
+dc() { docker compose -p tf2sa-smoke --project-directory "$out" "$@"; }
+
+types="$(cd types && for d in */; do echo "${d%/}"; done)"
+if [ "$types" != "$(dc --profile '*' config --services | sort)" ]; then
+  echo "FAIL  docker-compose.yml needs exactly one service per directory in types/"; exit 1
+fi
+scale=()
+for t in $types; do scale+=(--scale "$t=1"); done
+scale+=(--scale mge=2)
+
 # shellcheck disable=SC2329 # used by the trap
 cleanup() {
   if [ "${KEEP:-}" != 1 ]; then
-    dc down --timeout 15 >/dev/null 2>&1 || true
-    docker volume ls -q | grep '^tf2sa-smoke_test-' | xargs -r docker volume rm >/dev/null || true
+    dc --profile '*' down --timeout 15 >/dev/null 2>&1 || true
+    docker volume rm tf2sa-smoke_state >/dev/null || true
   fi
   rm -rf "$out"
 }
 trap cleanup EXIT
 
-if ! dc up -d --wait --wait-timeout 900 >"$out/up.log" 2>&1; then
+# shellcheck disable=SC2086 # one word per type
+if ! dc up -d --wait --wait-timeout 900 "${scale[@]}" $types >"$out/up.log" 2>&1; then
   tail -20 "$out/up.log"
   dc ps -a
-  dc logs --tail 60
+  dc --profile '*' logs --tail 60
   exit 1
 fi
 
 check_type() (
-  type="$1" c="tf2sa-test-$1" failed=0
+  type="$1" c="tf2sa-smoke-$1-1" failed=0
   # shellcheck source=/dev/null
   . types/match-plugins.env
   # shellcheck source=/dev/null
@@ -37,8 +50,7 @@ check_type() (
   has() { grep -qE -- "$1" <<<"$2"; }
   # shellcheck disable=SC2329
   hasnt() { ! has "$@"; }
-  # shellcheck disable=SC2016 # expands inside the container
-  rcon() { docker exec "$c" bash -c './rcon -H 127.0.0.1 -p "$PORT" -P "$RCON_PASSWORD" "$1"' _ "$1"; }
+  rcon() { docker exec "$c" rcon "$@"; }
 
   # A server that can't answer fails here, rather than passing the "hasnt" checks below.
   if ! status="$(rcon status)" || ! list="$(rcon 'sm plugins list')"; then
@@ -46,6 +58,7 @@ check_type() (
   fi
   ok "starts on $START_MAP" has "map +: $START_MAP " "$status"
   ok "$MAXPLAYERS slots, SourceTV $STV" has "\($((MAXPLAYERS + STV)) max\)" "$status"
+  ok "own name" has "^hostname: TF2SA $LABEL #[0-9]" "$status"
   ok "own map cycle" has '= "tf2sa_mapcycle.txt"' "$(rcon mapcyclefile)"
   # Every cvar the type sets must hold on the running server.
   while read -r cvar value; do
@@ -71,7 +84,7 @@ d}' "types/$type/type.cfg" | grep -E '^[a-z_]+ ')
 
 # An image a TF2 patch behind can't take players and restarts on every map change.
 rc=0
-tf2="$(docker exec tf2sa-test-6v6 sed -n 's/^ServerVersion=\([0-9]*\).*/\1/p' tf/steam.inf)"
+tf2="$(docker exec tf2sa-smoke-6v6-1 sed -n 's/^ServerVersion=\([0-9]*\).*/\1/p' tf/steam.inf)"
 answer="$(curl -fsS "https://api.steampowered.com/ISteamApps/UpToDateCheck/v1/?appid=440&version=$tf2" || true)"
 if [[ "$answer" == *'"up_to_date":true'* ]]; then
   echo "ok    TF2 $tf2 is current"
@@ -86,4 +99,24 @@ for dir in types/*/; do
 done
 for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
 for dir in types/*/; do cat "$out/$(basename "$dir").log"; done
+
+check() { if "${@:2}"; then echo "ok    $1"; else echo "FAIL  $1"; rc=1; fi; }
+claims="$(dc --profile '*' logs --no-log-prefix | grep -oE 'claimed: .* on port [0-9]+' | sort -u)"
+echo "$claims"
+servers=$(($(wc -w <<<"$types") + 1))
+check "$servers servers, all with their own name" [ "$(grep -oE 'claimed: .* on' <<<"$claims" | sort -u | wc -l)" = "$servers" ]
+check "$servers servers, all with their own port" [ "$(grep -oE '[0-9]+$' <<<"$claims" | sort -u | wc -l)" = "$servers" ]
+
+# A refused server must fail "up", say why, and leave the others running.
+running() { docker ps -q --no-trunc --filter label=com.docker.compose.project=tf2sa-smoke --filter health=healthy | sort; }
+before="$(running)"
+refuses() { # refuses WHAT PATTERN: a third MGE server
+  check "$1: up fails" eval '! dc up -d --wait --wait-timeout 60 --no-recreate --scale mge=3 mge >/dev/null 2>&1'
+  check "$1: says why" grep -qE "REFUSED: $2" <<<"$(docker logs tf2sa-smoke-mge-3 2>&1)"
+  dc up -d --no-recreate --scale mge=2 mge >/dev/null 2>&1
+  check "$1: others untouched" [ "$(running)" = "$before" ]
+}
+MIN_FREE_MB=99999999 refuses "host low on memory" "the host has"
+echo 'RCON_PASSWORD=localtest' > "$out/shared.env"
+refuses "no Steam token left" "no free Steam token"
 exit "$rc"

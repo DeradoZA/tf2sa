@@ -1,6 +1,8 @@
 # TF2 game servers
 
-Status (2026-12-22): built and tested locally; host, ports and secrets ready for `sixes-1`. Not deployed yet.
+Status (2026-12-23): one 6v6 server (`sixes-1`) has run on EC2 since 2026-12-22, and a player has
+joined it. It uses the old design, with a list of servers. Scaling by type is built and tested
+locally, and not on the host yet.
 
 **Goal:** run any number of TF2 servers of different types (6v6, highlander, MGE, pub and
 later others) for the South African community, on the website's EC2 host.
@@ -15,19 +17,24 @@ later others) for the South African community, on the website's EC2 host.
 2. **MGE, highlander and pub**, once CPU, memory and disk figures show there's room, or on a
    larger instance. The current 2 GB of memory only fits one server.
 
-Each step is one line in `servers.yml`, one entry (its Steam token) in the secret, and a deploy of that server.
+## Move to scaling by type
 
-### Steam tokens: to do before step 2
+In this order:
 
-The pilot uses the one token we already have. Before adding a server:
+- [ ] Add a firewall rule for UDP 27015–27510. Keep the old 27015–27020 rule for now.
+- [ ] Save `GAMESERVER_SECRETS` again in the new format (`shared.env.example`), without tokens.
+      The old workflow can't deploy `sixes-1` after this.
+- [ ] Deploy. It only stages: check `sixes-1` is still up. Compose calls it an orphan. Don't use
+      `--remove-orphans`, which would stop it.
+- [ ] Put the Steam token in `~/tf2sa-tokens/tokens.txt`.
+- [ ] With nobody playing, `sudo docker stop tf2sa-sixes-1`. It holds the same token. Then check
+      that `free -m` shows at least 1000 MB available, and note the figure here.
+- [ ] Start each type in turn, one at a time. Join it, and check memory and `rcon status`.
+- [ ] Once happy, remove `tf2sa-sixes-1` and the old firewall rule. Its volumes,
+      `tf2sa-gameserver_sixes-1-*`, stay until removed by hand.
 
-- [ ] Create one token per new server on <https://steamcommunity.com/dev/managegameservers>
-      (App ID 440, memo = server name). Steam allows one running server per token; a second
-      server on the same token knocks the first off. One account can hold up to 1,000 tokens.
-- [ ] Check the pilot's token is still live. Tokens that no server logs in with for a long
-      time expire.
-- [ ] Add to the runbook: resetting the Steam account's password regenerates all its tokens,
-      so `GAMESERVER_SECRETS` must be updated and every server redeployed.
+**To go back:** scale the running type to 0, then `sudo docker start tf2sa-sixes-1`. Another deploy
+removes that stopped container, so don't deploy again until you're happy.
 
 ## Sizing the host
 
@@ -42,6 +49,7 @@ Update this as we measure. It covers the game servers only; add the website's ow
 | Maps: 6v6 / highlander / pub | 0.21 / 0.18 / 0.23 GB | measured |
 | Container logs, per server | up to 0.1 GB | configured limit |
 | Demos, per match | 0.07–0.13 GB | three 6v6 demos on demos.tf, 27–49 minutes |
+| Memory, one 6v6 server on EC2 with one player | 0.74 GB, peak 0.92 GB | measured |
 | Memory, per idle server | 0.65 GB, with a brief 1.4 GB seen in the first minute | measured |
 | Memory, MGE after five map changes with 12 bots | peaked at 0.76–0.84 GB, so each server is capped at 1.2 GB | measured, but not with real players |
 | Memory, 6v6 after five map changes with 12 bots, recording | peaked at 0.76–0.80 GB | measured, but not with real players |
@@ -88,7 +96,7 @@ Done on 2026-12-22, following the README's [host setup](../../gameserver/README.
   `defaults` for the passwords, plus one Steam token for `sixes-1`. `EC2_HOST` and
   `EC2_SSH_KEY` are the website's repository secrets.
 - [x] GHCR package `tf2sa-gameserver` is public.
-- [ ] Deploy `sixes-1` and join with `connect tf2sa.co.za:27015`.
+- [x] Deploy `sixes-1` and join it.
 - [ ] After the proof of concept, allow publishing and deploys from `main` only.
 
 The repo stays on DeradoZA's personal account for the trial, so only the owner can see its
@@ -97,8 +105,8 @@ image name `ghcr.io/deradoza/…`.
 
 ## Not yet verified
 
-- A deploy to the host. (The build and publish steps work on GitHub.)
-- Joining with a TF2 client, including map downloads.
+- Map downloads by a joining player.
+- Highlander, MGE and pub on the host, and any server with real players in numbers.
 - CPU use with players.
 - Uploads to logs.tf and demos.tf.
 - The 6v6 and highlander map lists against the current ETF2L season.

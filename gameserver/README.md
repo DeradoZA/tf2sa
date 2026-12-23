@@ -4,8 +4,9 @@ TF2 servers of any mix of types, in Docker on the same EC2 host as the website. 
 their own Compose project and deploys, so neither side's deploy restarts the other, but they
 do share CPU, memory and disk ([ADR 0010](../docs/decisions/0010-gameserver-hosting.md)).
 
-One image serves every type. [`servers.yml`](servers.yml) lists the servers we run, and
-each picks a type from [`types/`](types/):
+One image serves every type, and [`docker-compose.yml`](docker-compose.yml) has one service per
+type in [`types/`](types/). Admins scale each type on the host, with no commit or deploy. Each
+server claims its own number, port and Steam token when it starts.
 
 | Type | For | Uploads to logs.tf/demos.tf | Voting |
 |------|-----|-----------------------------|--------|
@@ -14,118 +15,126 @@ each picks a type from [`types/`](types/):
 | `mge` | 1v1/2v2 arenas, with ratings | no | no |
 | `pub` | Casual play | no | map votes, `rtv`, `nominate` |
 
-## Common changes
+## Run servers
 
-- **Add a server:** see [Add another server](#add-another-server).
-- **Remove a server:** delete its line and run any deploy. Its volumes stay on the host
-  until you remove them with `docker volume rm`.
-- **Add a type:** create `types/<name>/` with `type.env` (start map, slots, SourceTV,
-  uploads, `PLUGINS_ON`), `type.cfg` (cvars, run on every map load) and `mapcycle.txt`.
-  The smoke test picks it up. This changes the image, so it needs a merge first.
-- **Add a plugin:** put the `.smx` in `plugins/`. Types load it by listing it in
-  `PLUGINS_ON`.
+On the EC2 host, after `ssh ubuntu@<host>`:
 
-`port` in `servers.yml` is the game and RCON port. The server also uses +1 (client),
-+3 (Steam) and +5 (SourceTV).
+```sh
+cd ~/tf2sa-gameserver
+sudo docker compose ps -a                                              # what's running
+sudo docker compose up -d --wait --no-recreate --scale mge=1 mge       # one MGE server
+sudo docker compose up -d --wait --no-recreate --scale mge=2 mge       # two; the first carries on
+sudo docker compose up -d --no-recreate --scale mge=0 mge              # none
+sudo docker compose logs mge | grep claimed                            # names and ports
+```
+
+`--scale` is the total you want, not how many to add. To switch type, scale one to 0 and then the
+other to 1. Players join with `connect <host>:<port>`.
+
+- **Always pass `--scale` with the full number.** `up -d mge` alone means one server, and stops
+  the others.
+- **Always pass `--no-recreate`**, unless you want to apply a new version. Without it, servers on
+  an older version or older settings restart.
+- **Scaling down removes the container with the highest number**, even if it has players and a
+  lower one is stopped or broken. Look at `ps -a` and who is playing first:
+
+```sh
+sudo docker compose exec mge rcon status              # container mge-1
+sudo docker compose exec --index 2 mge rcon status    # container mge-2
+```
+
+- To stop one particular server, stop and remove its container, then use the new total from then
+  on. Its logs, demos and ratings stay:
+  `sudo docker stop tf2sa-gameserver-mge-1 && sudo docker rm tf2sa-gameserver-mge-1`.
+- The container's number can differ from the number in the server's name, when several start at
+  once. `logs mge | grep claimed` shows which is which.
+- A stopped server stays stopped after a reboot. Running ones come back.
+- `sudo docker compose restart mge` restarts every MGE server on the version it already had.
+
+### If a server doesn't start
+
+`up` fails, and the servers already running carry on. The reason is in the log:
+
+```sh
+sudo docker compose logs mge | grep REFUSED
+```
+
+| Reason | What to do |
+|--------|------------|
+| Not enough memory free | The host is full: Compose would start servers anyway, so ours check for 1000 MB free first. Stop another server, or use a bigger host |
+| No free Steam token | [Add a token](#steam-tokens) |
+| Ports or numbers in use | 50 servers is the limit |
+
+**Then remove the refused container** and scale up again. It won't start by itself, even once
+there's room, and `up` alone doesn't replace it:
+
+```sh
+sudo docker compose ps -a                            # the one that says Restarting
+sudo docker rm -f tf2sa-gameserver-mge-2
+```
+
+A server that was already running and crashed goes through the same check. If it's refused, it
+does keep retrying, about once a minute, and comes back when there's room.
+
+The memory check happens only at start and doesn't cover CPU, so look at
+`sudo docker stats --no-stream` before adding a server during a match. To start one with a
+different limit: `sudo MIN_FREE_MB=900 docker compose up …`. It applies to the containers that
+command creates, for as long as they exist.
+
+### What each server claims
+
+- **Number:** the lowest free one for its type. It sets the name ("TF2SA MGE #2") and the folder
+  with its logs, demos and MGE ratings. Each number has its own ratings.
+- **Port:** the one that number had last time, if it's free, so addresses rarely change. Otherwise
+  another from 27015, 27025 … 27505. It's the game and RCON port, and the server also uses +1
+  (client), +3 (Steam) and +5 (SourceTV).
+- **Steam token:** the first free line in `tokens.txt`.
+
+A claim is a file lock that the kernel drops when the server ends, so there's nothing to clean up
+after a crash or reboot.
+
+### Steam tokens
+
+Steam allows one running server per token, so you need as many as you want to run at once. The
+host keeps them in `~/tf2sa-tokens/tokens.txt`, one per line. Deploys never change that file, and
+servers read it when they start.
+
+1. Create one at <https://steamcommunity.com/dev/managegameservers>, App ID `440`. The account
+   needs a phone number, at least $5 spent, and no bans.
+2. Add it as a new line: `nano ~/tf2sa-tokens/tokens.txt`. `#` starts a comment.
+
+A healthy server hasn't necessarily been accepted by Steam. To check, `rcon status` should show
+`steamid : [G:…`. `[A:…` means it runs without a token's account. Resetting the Steam account's
+password replaces all its tokens.
+
+## Change what servers run
+
+These change the image or the Compose file, so they need a commit and a [deploy](#deploy).
+
+- **Add a type:** create `types/<name>/` with `type.env` (name, start map, slots, SourceTV,
+  uploads, `PLUGINS_ON`), `type.cfg` (cvars, run on every map load) and `mapcycle.txt`, and add a
+  service to `docker-compose.yml`. The smoke test picks it up.
+- **Add a plugin:** put the `.smx` in `plugins/`. Types load it by listing it in `PLUGINS_ON`.
 
 ## Run locally
 
-Needs Docker, and Python with PyYAML. The image is about 6.2 GB.
+Needs Docker. The image is about 6.2 GB.
 
 ```sh
 cd gameserver
 docker build -t ghcr.io/deradoza/tf2sa-gameserver:local .
-scripts/smoke-test.sh                               # boots and checks one of every type
-scripts/render.py --dev                             # or run what's in servers.yml:
-docker compose -f rendered/docker-compose.yml up -d
+scripts/smoke-test.sh                  # boots and checks every type
+
+# or run servers yourself, without Steam tokens
+mkdir -p /tmp/tokens
+printf 'VERSION=local\nTOKENS_DIR=/tmp/tokens\n' > .env
+printf 'RCON_PASSWORD=localtest\nALLOW_NO_TOKEN=1\n' > shared.env
+docker compose up -d --wait --no-recreate --scale mge=2 mge
 ```
-
-Connect with `connect <host>:<port>`. The local RCON password is `localtest`.
-
-## Start, stop and restart
-
-Servers go by their name in `servers.yml`, whatever their type. The examples use `mge-1`,
-`mge-2`, `sixes-1`, `hl-1` and `pub-1`; only servers that have been deployed can be used.
-
-**On the EC2 host**, after `ssh ubuntu@<host>`:
-
-```sh
-cd ~/tf2sa-gameserver
-sudo docker compose ps -a                  # what's running and what's stopped
-sudo docker compose stop hl-1              # stop Highlander
-sudo docker compose start hl-1             # start it again
-sudo docker compose restart pub-1          # restart the pub
-sudo docker compose restart mge-1 mge-2    # restart every MGE server
-sudo docker logs --tail 50 tf2sa-mge-1     # recent output
-```
-
-**Locally**, in `gameserver/`, the same commands need the file named and no `sudo`:
-
-```sh
-docker compose -f rendered/docker-compose.yml restart mge-1
-```
-
-- Always name the server. Without a name, the command applies to all of them.
-- A stopped server stays stopped after a reboot, until you start it or a deploy includes it.
-- `restart` doesn't pick up changed settings or passwords. Those need a deploy.
-- Stopping or restarting disconnects everyone, so check for players first:
-
-```sh
-sudo docker exec tf2sa-mge-1 bash -c './rcon -H 127.0.0.1 -p "$PORT" -P "$RCON_PASSWORD" status' | grep players
-```
-
-## Add another server
-
-Say `mge-1` is full and you want a second MGE server. It works the same for every type. Pick
-a free port: 27015, 27025 and so on up to 27105. Add a line to `servers.yml`:
-
-```yaml
-  - { name: mge-2, type: mge, port: 27055, hostname: "TF2SA MGE #2" }
-```
-
-**Locally**, render and start it. `mge-1` keeps running:
-
-```sh
-scripts/render.py --dev
-docker compose -f rendered/docker-compose.yml up -d --wait mge-2
-```
-
-**On EC2:**
-
-1. Add `mge-2` to your copy of the `GAMESERVER_SECRETS` file, with its own Steam token, and
-   save the whole file as the secret again. It uses the RCON, join and SourceTV passwords under
-   `defaults`, unless its entry sets its own. GitHub never shows a saved
-   secret, so keep that copy in a password manager.
-2. Merge the `servers.yml` line to `main`. Every server listed needs its secrets, or deploys fail.
-3. [Deploy](#deploy) with **servers** set to `mge-2`, and **version** set to the tag that's
-   already running (`sudo docker compose images` shows it). You don't need to wait for a new
-   build, and the other servers aren't touched.
-4. Players join with `connect <host>:27055`.
-
-### Keep a spare ready
-
-Those steps are too slow when a server fills up mid-evening. Instead, do steps 1 and 2 ahead of
-time, then deploy naming only the servers you want running, e.g. `mge-1`. `mge-2` is then set up
-on the host but uses no memory or CPU. When you need it:
-
-```sh
-cd ~/tf2sa-gameserver
-sudo docker compose up -d --wait mge-2     # about 15 seconds once its maps are downloaded
-sudo docker compose stop mge-2             # when it's quiet again
-```
-
-Always name the server here too. A plain `up -d`, or a deploy with `all`, starts the spares.
-
-### How far it scales
-
-Up to ten servers fit the port range. Memory and CPU will run out first: each server uses about
-0.65 GB idle and is capped at 1.2 GB. Starting one is a manual step, nothing scales on its own, and
-players have to be told the new address. See the
-[storage and memory budget](../docs/plans/gameserver.md#sizing-the-host) before adding more.
 
 ## During a match
 
-Over RCON:
+With `sudo docker compose exec 6v6 rcon <command>` on the host, or `rcon` in the game console:
 
 - **League config:** pick it for each match, e.g. `exec etf2l_6v6_5cp`,
   `exec etf2l_9v9_stopwatch`. We don't load one by default, because that would override
@@ -147,23 +156,32 @@ and restarts at each map change, so do this promptly:
    the tag and digest in `Dockerfile` yourself.
 2. Check that the build passed. The smoke test boots every type, and fails if the image is
    still behind.
-3. Merge, then deploy.
+3. Merge, [deploy](#deploy), and apply it to the running servers.
 
 Upstream's own auto-update is off because it downloads about 12 GB into every container.
 
 ## Deploy
 
 GitHub → Actions → **gameserver** → *Run workflow*. The button appears once the workflow is on
-`main`; before that, use `gh workflow run gameserver.yml --ref <branch> -f version=sha-… -f servers=sixes-1`.
+`main`; before that, use `gh workflow run gameserver.yml --ref <branch> -f version=sha-…`.
+
+A deploy only prepares the host: it pulls the image and updates the Compose file and
+passwords. **It never starts, stops or restarts a server.** It does remove containers that are
+already stopped, because they'd keep old 6 GB images on the disk. Their data stays.
+
+To apply it, scale to the number already running, without `--no-recreate`. This disconnects
+everyone on that type:
+
+```sh
+sudo docker compose up -d --wait --scale mge=2 mge
+```
 
 **During the proof of concept, any branch can publish and deploy.** Afterwards, limit both to
 `main`: the steps are in the TODO at the top of `.github/workflows/gameserver.yml`.
 
-- **version:** the `sha-…` tag from the build run's summary.
-- **servers:** names from `servers.yml`, or `all`. Only these restart, so name the ones
-  you mean when a match is on. The workflow doesn't check for players.
-
-To roll back, deploy an older tag. The server list comes from the branch you run it on.
+**version** is the `sha-…` tag from the build run's summary. To roll back, deploy an older tag and
+apply it. Tags built before servers claimed their own ports are refused. The Compose file comes
+from the branch you run it on.
 
 It reuses the website's `EC2_HOST` and `EC2_SSH_KEY` repository secrets. Add these two to the
 `gameserver` GitHub Environment ([how](#5-github-environment-and-secrets)):
@@ -171,14 +189,14 @@ It reuses the website's `EC2_HOST` and `EC2_SSH_KEY` repository secrets. Add the
 | Secret | Value |
 |--------|-------|
 | `EC2_KNOWN_HOSTS` | Output of `ssh-keyscan <host>`, checked against the host's real key |
-| `GAMESERVER_SECRETS` | Filled-in [`secrets.example.yml`](secrets.example.yml) |
+| `GAMESERVER_SECRETS` | Filled-in [`shared.env.example`](shared.env.example) |
 
 The GHCR package must be public, or the host logged in to `ghcr.io` with a read-only token.
 
 ## Host setup (once)
 
 The game servers run on the website's EC2 instance (`t3.small`, af-south-1). These steps are
-done once per host. Each new server only needs its ports and its secrets entry.
+done once per host, not per server.
 
 ### 1. Sign in to the AWS CLI
 
@@ -221,23 +239,20 @@ aws ec2-instance-connect send-ssh-public-key --profile tf2sa --region af-south-1
 ssh -i /tmp/ec2key ubuntu@tf2sa.co.za 'bash -s' < scripts/check-host.sh
 ```
 
-### 3. Open the server's ports
+### 3. Open the ports
 
-Each server uses UDP `port` to `port + 5`: game (+0), client (+1), Steam (+3) and SourceTV
-(+5). Open them to everyone in the instance's security group, one rule per server, with the
-server's name in the description:
+One rule covers all 50 servers. Nothing listens on the ports of servers that aren't running.
 
 ```sh
 # list the current rules first
 aws ec2 describe-security-groups --profile tf2sa --region af-south-1 --group-ids <sg-id> \
   --query 'SecurityGroups[0].IpPermissions[].[IpProtocol,FromPort,ToPort,IpRanges[].CidrIp]' --output text
 
-# sixes-1 on 27015
 aws ec2 authorize-security-group-ingress --profile tf2sa --region af-south-1 --group-id <sg-id> \
-  --ip-permissions 'IpProtocol=udp,FromPort=27015,ToPort=27020,IpRanges=[{CidrIp=0.0.0.0/0,Description="TF2 sixes-1"}]'
+  --ip-permissions 'IpProtocol=udp,FromPort=27015,ToPort=27510,IpRanges=[{CidrIp=0.0.0.0/0,Description="TF2 game servers"}]'
 ```
 
-To close a server's ports, use `revoke-security-group-ingress` with the same `--ip-permissions`.
+To close them, use `revoke-security-group-ingress` with the same `--ip-permissions`.
 Leave TCP closed: RCON is TCP on the game port. Open it only to an admin's own address, and
 only while it's needed. If `ufw` is active on the host, allow the same ports there.
 
@@ -264,30 +279,21 @@ and `gh secret list -R DeradoZA/tf2sa --env gameserver` shows only names and dat
   printf '%s\n' 'tf2sa.co.za,<ip> ssh-ed25519 AAAA…' | gh secret set EC2_KNOWN_HOSTS -R DeradoZA/tf2sa --env gameserver
   ```
 
-- **`GAMESERVER_SECRETS`:** copy [`secrets.example.yml`](secrets.example.yml) to a file outside
-  the repo, readable only by you, and fill it in:
-
-  | Key | Where to get it |
-  |-----|-----------------|
-  | `servers.<name>.token` | <https://steamcommunity.com/dev/managegameservers>, App ID `440`, memo = server name. One per server. The account needs a phone number, at least $5 spent, and no bans |
-  | `defaults.rcon_password` | Make one up: `openssl rand -hex 16`. Keep it in a password manager |
-  | `logs_tf_apikey` | <https://logs.tf/uploader>, signed in with Steam |
-  | `demos_tf_apikey` | <https://demos.tf/upload>, signed in with Steam |
-  | `defaults.password`, `defaults.stv_password` | Optional join and SourceTV passwords |
-
-  Check it renders without printing anything secret, upload it, then delete your copy:
+- **`GAMESERVER_SECRETS`:** copy [`shared.env.example`](shared.env.example) to a file outside the
+  repo, readable only by you, and fill it in. Make up the RCON password with
+  `openssl rand -hex 16` and keep it in a password manager. Check it (this prints no values),
+  upload it, then delete your copy:
 
   ```sh
-  umask 077; cp gameserver/secrets.example.yml ~/gameserver-secrets.yml   # then edit it
-  python3 gameserver/scripts/render.py --secrets ~/gameserver-secrets.yml --out /tmp/render-check \
-    && rm -rf /tmp/render-check
-  gh secret set GAMESERVER_SECRETS -R DeradoZA/tf2sa --env gameserver < ~/gameserver-secrets.yml
-  rm ~/gameserver-secrets.yml
+  umask 077; cp gameserver/shared.env.example ~/gameserver-shared.env   # then edit it
+  gameserver/scripts/check-secrets.sh ~/gameserver-shared.env
+  gh secret set GAMESERVER_SECRETS -R DeradoZA/tf2sa --env gameserver < ~/gameserver-shared.env
+  rm ~/gameserver-shared.env
   ```
 
-  To change a value later, edit a copy and upload the whole file again.
+  To change a value later, upload the whole file again and deploy.
 
-Then [deploy](#deploy).
+Then [deploy](#deploy), [add a Steam token](#steam-tokens) and [start a server](#run-servers).
 
 ## Matches on tf2sa.co.za
 

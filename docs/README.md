@@ -28,7 +28,7 @@ this folder holds the canonical technical reference.
 | [stats.md](./stats.md) | Field-by-field mapping of the logs.tf JSON response to the database. |
 | [known-issues.md](./known-issues.md) | Honest register of technical debt and rough edges. |
 | [structurizr/](./structurizr/) | Structurizr C4 model (DSL source of the architecture diagrams). |
-| [../gameserver/README.md](../gameserver/README.md) | TF2 game servers (6v6, highlander, MGE, pub): types, server list, deploy, host setup. |
+| [../gameserver/README.md](../gameserver/README.md) | TF2 game servers (6v6, highlander, MGE, pub): running and scaling servers, deploy, host setup. |
 
 ## Decisions (ADRs)
 

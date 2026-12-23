@@ -143,10 +143,14 @@ def check_git(args, depth):
 
 
 def check_gh(args):
-    while args and args[0].startswith("-"):
-        args = args[2:]
-    if tuple(args[:2]) in GH_WRITES:
-        return "gh " + " ".join(args[:2])
+    # Flags and their values may come before or between the subcommands, so look at every pair.
+    words = [a for a in args if not a.startswith("-")]
+    for i, first in enumerate(words[:3]):
+        for second in words[i + 1:i + 4]:
+            if (first, second) in GH_WRITES:
+                return f"gh {first} {second}"
+    if "api" in words[:2]:
+        args = args[args.index("api"):]
     if args[:1] == ["api"]:
         text = " ".join(args)
         method = re.search(r"(?:-X|--method)[ =]?(\w+)", text)

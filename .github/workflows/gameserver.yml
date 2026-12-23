@@ -3,8 +3,9 @@ name: gameserver
 # Builds and deploys the TF2 game servers (gameserver/). They share the website's host, but
 # not its deploys (ci.yml/cd.yml).
 #   build:  PRs and pushes to main that touch gameserver/**. Publishes to GHCR.
-#   deploy: manual, so a merge never restarts a server mid-match. It uses the servers.yml of
-#           the branch it runs on and the image tag given. Roll back with an older tag.
+#   deploy: manual, and only stages: it puts an image, the compose file and the secrets on the
+#           host, and never touches running servers. Admins start and stop those with docker
+#           compose (gameserver/README.md). Roll back by staging an older tag.
 #
 # TODO(after the POC): publish and deploy from main only, so nothing unmerged reaches the host.
 #   1. In both "if: ... # POC" lines of the build job, keep only: github.event_name == 'push'
@@ -22,13 +23,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Image tag to deploy, e.g. sha-abc1234 (listed in the build run and on GHCR)"
+        description: "Image tag to put on the host, e.g. sha-abc1234 (listed in the build run and on GHCR)"
         required: true
-        type: string
-      servers:
-        description: "Servers to deploy, separated by spaces, or all. Others keep running untouched."
-        required: true
-        default: all
         type: string
 
 env:
@@ -61,9 +57,7 @@ jobs:
         run: docker build gameserver/ --build-arg GIT_SHA="$GITHUB_SHA" -t "$IMAGE:local"
 
       - name: smoke test every server type
-        run: |
-          python3 -c 'import yaml' || sudo apt-get install -y -qq python3-yaml
-          gameserver/scripts/smoke-test.sh
+        run: gameserver/scripts/smoke-test.sh
 
       - name: log in to GHCR
         if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') # POC
@@ -95,10 +89,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: render and deploy
+      - name: stage on the host
         env:
           VERSION: ${{ inputs.version }}
-          SERVERS: ${{ inputs.servers }}
           SECRETS: ${{ secrets.GAMESERVER_SECRETS }}
           SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
@@ -106,10 +99,8 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          # Both end up in a remote command line.
+          # It ends up in a remote command line.
           [[ "$VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "invalid version"; exit 1; }
-          [[ "$SERVERS" =~ ^[a-z0-9-]+(\ [a-z0-9-]+)*$ ]] || { echo "invalid servers"; exit 1; }
-          python3 -c 'import yaml' || sudo apt-get install -y -qq python3-yaml
 
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/gameserver
@@ -122,10 +113,13 @@ jobs:
             elif [[ -n "${c:-}" ]]; then printf '%s %s %s\n' "$HOST" "$b" "$c"; fi
           done <<< "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           [[ -s ~/.ssh/known_hosts ]] || { echo "EC2_KNOWN_HOSTS has no key lines"; exit 1; }
-          printf '%s\n' "$SECRETS" > "$RUNNER_TEMP/secrets.yml"
 
           cd gameserver
-          scripts/render.py --version "$VERSION" --secrets "$RUNNER_TEMP/secrets.yml"
+          mkdir staged
+          printf '%s\n' "$SECRETS" | tr -d '\r' > staged/shared.env
+          scripts/check-secrets.sh staged/shared.env
+          echo "VERSION=$VERSION" > staged/.env
+          cp docker-compose.yml staged/
           remote() { ssh -i ~/.ssh/gameserver -o StrictHostKeyChecking=yes "ubuntu@$HOST" "$@"; }
-          tar -C rendered -c . | remote 'umask 077; rm -rf tf2sa-gameserver.new; mkdir tf2sa-gameserver.new; tar -x -C tf2sa-gameserver.new'
-          remote "bash -s -- $VERSION $SERVERS" < scripts/deploy.sh
+          tar -C staged -c . | remote 'umask 077; rm -rf tf2sa-gameserver.new; mkdir tf2sa-gameserver.new; tar -x -C tf2sa-gameserver.new'
+          remote "bash -s -- $VERSION" < scripts/deploy.sh

@@ -16,7 +16,8 @@ LABEL org.opencontainers.image.source="https://github.com/DeradoZA/tf2sa" \
 COPY --chown=tf2:tf2 cfg/ tf/cfg/
 COPY --chown=tf2:tf2 plugins/ tf/addons/sourcemod/plugins/disabled/
 COPY types/ /opt/tf2sa/types/
-COPY entrypoint.sh /opt/tf2sa/entrypoint.sh
+COPY entrypoint.sh healthcheck.sh /opt/tf2sa/
+COPY rcon.sh /usr/local/bin/rcon
 
 # - TF2 updates arrive only with a new base image. Upstream runs steamcmd on every start,
 #   and once the image is a patch behind, that downloads about 12 GB into each container.
@@ -24,8 +25,9 @@ COPY entrypoint.sh /opt/tf2sa/entrypoint.sh
 # - Upstream's template forces SourceTV on at every map load, which makes fixstvslot reload
 #   the map in a loop on types without it. The entrypoint sets tv_enable per type instead.
 # - Plugins that only suit some types start disabled, and types opt in with PLUGINS_ON.
-# - The directories are mount points for named volumes, which take their ownership from
-#   the image, so they must belong to tf2.
+# - Logs, demos and SourceMod's databases become links into /state, set by the entrypoint.
+# - /state is the mount point of a named volume, which takes its ownership from the image, so
+#   it must belong to tf2.
 USER root
 RUN printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/share/Steam/steamcmd/steamcmd.sh" \
  && sed -i '/^tv_enable /d' tf/cfg/server.cfg.template \
@@ -33,7 +35,11 @@ RUN printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/share/Steam/steamcmd/steamcmd.s
  && . /opt/tf2sa/types/match-plugins.env \
  && for p in mge $MATCH_PLUGINS; do mv "tf/addons/sourcemod/plugins/$p.smx" tf/addons/sourcemod/plugins/disabled/ || exit 1; done \
  && rm -f tf/addons/sourcemod/plugins/disabled/.gitkeep \
- && install -d -o tf2 -g tf2 tf/demos tf/logs tf/addons/sourcemod/data/sqlite
+ && rm -rf tf/demos tf/logs tf/addons/sourcemod/data/sqlite \
+ && install -d -o tf2 -g tf2 /state
 USER tf2
+
+# Upstream's check, on the port the entrypoint claimed. The first boot downloads the maps.
+HEALTHCHECK --interval=10s --timeout=10s --start-period=10m CMD ["/opt/tf2sa/healthcheck.sh"]
 
 ENTRYPOINT ["/opt/tf2sa/entrypoint.sh"]
