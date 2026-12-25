@@ -161,6 +161,66 @@ only default component specs. High-value untested areas: `DuckDbAnalyticsStore`'
 write path and the read-path handlers — currently verified manually (real-data
 diffs against a scratch DuckDB file) rather than by an automated test suite.
 
+## Pugbot
+
+Found while importing [`pugbot/`](../pugbot/) on 2026-12-25 and left for later, as
+[ADR 0011](./decisions/0011-adopt-pugbot.md) explains. Function names are in `pugbot/src/core.ts`.
+"Reproduced" means we saw it happen. The rest comes from reading the code.
+
+### A pug can start with too few players — High (reproduced)
+When a player's other pug starts, `removePlayersFromOtherGames` removes them from this one but leaves
+its state alone. If this one is in its ready check, it goes ahead once the rest are ready: 3 of 4
+players in our test. It should go back to `ADD_REMOVE` and cancel its timer, as `removePlayer` does.
+
+### A failed Discord call can stop the bot — High
+Several calls have no error handling, such as `channel.send` in `sendMapVoteButtons` and
+`handleAfterAddFullAndUnready`, and `readyMsg.edit` in `readyPlayer`. Node exits on an unhandled
+rejection. Docker restarts the bot, but every pug in progress is lost.
+
+### Pugs in progress are lost on restart — High
+They exist only in memory, so each deploy or crash ends them without telling the players.
+
+### Two pugs can get the same server — High
+`findAvailableServer` takes the first server with 0 players and reserves nothing. Players need a
+minute to join, and a second pug starting in that time gets the same server and changes its map.
+
+### Servers aren't matched to game modes — High with more than one server type
+A highlander pug can land on a server with the 6v6 config. Until this is fixed, list only servers of
+one type in `TF2_SERVERS` and use only that mode. Matching on the server's name would work, as the
+game server project names them by type ("TF2SA 6v6 #1"). Its ports can also change between restarts,
+while the bot's list is fixed.
+
+### The bot says "Good to go" when the map didn't change — Medium (reproduced)
+`setMapOnServer` reports the server's "Changing to: …" reply, which it also sends for a map it doesn't
+have. A wrong RCON password or a timeout doesn't stop the pug either. It should query the server
+afterwards and compare the map.
+
+### An old vote button can break the map choice — Medium (reproduced)
+`mapVote` doesn't check that the map belongs to the current mode. After a mode change, a click on an
+old button makes the chosen map `undefined`.
+
+### Some players get no DM — Medium
+`sendDM` only looks in discord.js's cache and silently skips anyone who isn't there, for example
+after a restart. `client.users.fetch` would find them.
+
+### KOTH maps outside the server's map cycle get the 5CP config — Medium (reproduced)
+This one is in the game servers, on the `plan/gameserver` branch: `entrypoint.sh` only sets up the
+KOTH config for maps present at start. In the bot's 6v6 pool, `koth_clearcut_b15d` and `koth_bagel_rc5`
+are affected, and several of its map versions are older than those in the server's cycle.
+
+### Outdated packages — Medium
+`npm audit` listed 15 vulnerable packages on 2026-12-25, 11 of them high, mostly under discord.js
+14.8. `npm audit fix` offers compatible updates for at least `undici` and `ws`. Test against a real
+Discord server afterwards, as the tests don't cover Discord.
+
+### Join links don't include a server password — Low
+If the TF2 servers get one, players need to be told it separately.
+
+### Structure and tests — Low
+`core.ts` holds everything in 2,600 lines, tests included, with near-identical code for the two RCON
+commands and the four reply functions. Splitting it into rules, Discord, TF2 servers and storage would
+make each testable. See [what the tests don't cover](./architecture/pugbot.md#tests).
+
 ## How to use this file
 
 - When you fix one of these, remove it here (and, if it reflected a decision, update
