@@ -78,6 +78,10 @@ d}' "types/$type/type.cfg" | grep -E '^[a-z_]+ ')
   maps="$(docker exec "$c" ls tf/maps)"
   while read -r m; do ok "has $m" has "^$m\.bsp$" "$maps"; done < "types/$type/mapcycle.txt"
 
+  # A client whose server dropped the connection used to spin on a full CPU core for ever.
+  # shellcheck disable=SC2016 # expanded in the container
+  ok "no stuck rcon client" [ -z "$(docker exec "$c" bash -c 'for d in /proc/[0-9]*; do
+    [ "$(cat "$d/comm" 2>/dev/null)" = rcon ] && awk "\$14 + \$15 > 100" "$d/stat"; done')" ]
   ok "no restarts" [ "$(docker inspect -f '{{.RestartCount}}' "$c")" = 0 ]
   exit "$failed"
 )

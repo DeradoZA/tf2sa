@@ -33,6 +33,15 @@ In this order:
 - [ ] Once happy, remove `tf2sa-sixes-1` and the old firewall rule. Its volumes,
       `tf2sa-gameserver_sixes-1-*`, stay until removed by hand.
 
+**Found while testing on EC2:**
+
+- [ ] TODO: `rcon status` from Docker's health check lost its connection while the server was
+      starting and then looped, using a full CPU core, on every type. Reproduced and fixed locally
+      with time limits in `healthcheck.sh` and `rcon.sh`. After the next restart on EC2, confirm
+      with `ps -C rcon -o pid,etimes,pcpu` that none is left.
+- [ ] TODO: change the RCON password. It's visible in the host's process list, and was shown in
+      a troubleshooting session.
+
 **To go back:** scale the running type to 0, then `sudo docker start tf2sa-sixes-1`. Another deploy
 removes that stopped container, so don't deploy again until you're happy.
 
