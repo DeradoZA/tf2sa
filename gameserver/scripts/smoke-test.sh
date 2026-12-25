@@ -9,7 +9,7 @@ out="$(mktemp -d)"
 mkdir "$out/tokens" && touch "$out/tokens/tokens.txt"
 cp docker-compose.yml "$out/"
 printf 'VERSION=local\nTOKENS_DIR=%s\n' "$out/tokens" > "$out/.env"
-printf 'RCON_PASSWORD=localtest\nALLOW_NO_TOKEN=1\n' > "$out/shared.env"
+printf 'RCON_PASSWORD=localtest\nMAX_SERVERS=10\nALLOW_NO_TOKEN=1\n' > "$out/shared.env"
 # Separate project, so its volumes never mix with servers you run locally.
 dc() { docker compose -p tf2sa-smoke --project-directory "$out" "$@"; }
 
@@ -117,6 +117,6 @@ refuses() { # refuses WHAT PATTERN: a third MGE server
   check "$1: others untouched" [ "$(running)" = "$before" ]
 }
 MIN_FREE_MB=99999999 refuses "host low on memory" "the host has"
-echo 'RCON_PASSWORD=localtest' > "$out/shared.env"
+printf 'RCON_PASSWORD=localtest\nMAX_SERVERS=10\n' > "$out/shared.env"
 refuses "no Steam token left" "no free Steam token"
 exit "$rc"

@@ -63,7 +63,7 @@ sudo docker compose logs mge | grep REFUSED
 |--------|------------|
 | Not enough memory free | The host is full: Compose would start servers anyway, so ours check for 1000 MB free first. Stop another server, or use a bigger host |
 | No free Steam token | [Add a token](#steam-tokens) |
-| Ports or numbers in use | 50 servers is the limit |
+| Ports or numbers in use | 5 servers is the limit: `max_servers` in `entrypoint.sh`, and the firewall rule |
 
 **Then remove the refused container** and scale up again. It won't start by itself, even once
 there's room, and `up` alone doesn't replace it:
@@ -86,7 +86,7 @@ command creates, for as long as they exist.
 - **Number:** the lowest free one for its type. It sets the name ("TF2SA MGE #2") and the folder
   with its logs, demos and MGE ratings. Each number has its own ratings.
 - **Port:** the one that number had last time, if it's free, so addresses rarely change. Otherwise
-  another from 27015, 27025 … 27505. It's the game and RCON port, and the server also uses +1
+  another from 27015, 27025 … 27055. It's the game and RCON port, and the server also uses +1
   (client), +3 (Steam) and +5 (SourceTV).
 - **Steam token:** the first free line in `tokens.txt`.
 
@@ -241,7 +241,8 @@ ssh -i /tmp/ec2key ubuntu@tf2sa.co.za 'bash -s' < scripts/check-host.sh
 
 ### 3. Open the ports
 
-One rule covers all 50 servers. Nothing listens on the ports of servers that aren't running.
+One rule covers 5 servers. For more, widen it to `27010 + 10 × servers`, then raise `max_servers`
+in `entrypoint.sh`. Nothing listens on the ports of servers that aren't running.
 
 ```sh
 # list the current rules first
@@ -249,7 +250,7 @@ aws ec2 describe-security-groups --profile tf2sa --region af-south-1 --group-ids
   --query 'SecurityGroups[0].IpPermissions[].[IpProtocol,FromPort,ToPort,IpRanges[].CidrIp]' --output text
 
 aws ec2 authorize-security-group-ingress --profile tf2sa --region af-south-1 --group-id <sg-id> \
-  --ip-permissions 'IpProtocol=udp,FromPort=27015,ToPort=27510,IpRanges=[{CidrIp=0.0.0.0/0,Description="TF2 game servers"}]'
+  --ip-permissions 'IpProtocol=udp,FromPort=27015,ToPort=27060,IpRanges=[{CidrIp=0.0.0.0/0,Description="TF2 game servers"}]'
 ```
 
 To close them, use `revoke-security-group-ingress` with the same `--ip-permissions`.

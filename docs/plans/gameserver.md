@@ -21,7 +21,7 @@ later others) for the South African community, on the website's EC2 host.
 
 In this order:
 
-- [ ] Add a firewall rule for UDP 27015–27510. Keep the old 27015–27020 rule for now.
+- [x] Add a firewall rule for UDP 27015–27060, enough for 5 servers. Keep the old 27015–27020 rule for now.
 - [ ] Save `GAMESERVER_SECRETS` again in the new format (`shared.env.example`), without tokens.
       The old workflow can't deploy `sixes-1` after this.
 - [ ] Deploy. It only stages: check `sixes-1` is still up. Compose calls it an orphan. Don't use

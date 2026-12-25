@@ -113,14 +113,16 @@ free_mb="$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)" # the h
 min_mb="${MIN_FREE_MB:-1000}"
 [ "$free_mb" -ge "$min_mb" ] || refuse "the host has $free_mb MB of memory free and a server needs $min_mb MB"
 
-# Same range as the AWS firewall rule: 50 servers on UDP 27015-27510.
-ports="$(seq 27015 10 27505)"
+# The AWS firewall rule opens UDP 27015-27060, which is enough for 5 servers. To allow more,
+# widen that rule first, then raise this. The smoke test sets MAX_SERVERS, as it needs spare ports.
+max_servers="${MAX_SERVERS:-5}"
+ports="$(seq 27015 10 $((27005 + max_servers * 10)))"
 
 number=""
-for n in $(seq 50); do
+for n in $(seq "$max_servers"); do
   if claim "number-$SERVER_TYPE-$n"; then number="$n"; break; fi
 done
-[ -n "$number" ] || refuse "50 $SERVER_TYPE servers are running already"
+[ -n "$number" ] || refuse "$max_servers $SERVER_TYPE servers are running already"
 data="$state/servers/$SERVER_TYPE-$number"
 mkdir -p "$data/logs" "$data/demos" "$data/sqlite"
 
@@ -134,7 +136,7 @@ for p in $last $unused $ports; do
   grep -qxF -- "$p" <<<"$ports" || continue
   if port_free "$p" && claim "port-$p"; then port="$p"; break; fi
 done
-[ -n "$port" ] || refuse "all 50 ports are in use"
+[ -n "$port" ] || refuse "all $max_servers ports are in use"
 echo "$port" > "$data/port"
 
 # Steam allows one running server per token. The lock is named after the token itself, so

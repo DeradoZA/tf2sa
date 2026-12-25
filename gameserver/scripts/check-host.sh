@@ -21,6 +21,6 @@ df -h / "$("${docker[@]}" info -f '{{.DockerRootDir}}')"
 echo "== Website containers"
 "${docker[@]}" stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}'
 echo "== Anything already on the game ports (only our own servers)"
-ss -Hlntu | grep -E ':27(01[5-9]|0[2-9][0-9]|[1-4][0-9][0-9]|50[0-9]|510)\b'
+ss -Hlntu | grep -E ':270(1[5-9]|[2-5][0-9]|60)\b'
 echo "== Firewall on the host (inactive is fine: the security group filters)"
 sudo ufw status 2>/dev/null || echo "ufw not installed"

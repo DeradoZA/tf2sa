@@ -5,7 +5,7 @@
 # Dependabot opens a PR when upstream releases, usually for a TF2 patch. To bump by hand,
 # keep the tag and digest together:
 #   docker buildx imagetools inspect ghcr.io/melkortf/tf2-competitive:<tag>
-FROM ghcr.io/melkortf/tf2-competitive:4.1.19@sha256:93687c9d8b04a623058eac8682f144e957bcffa0ddcb4cc4986f0a4e0ab80cf9
+FROM ghcr.io/melkortf/tf2-competitive:4.1.20@sha256:d6b8c369847fb8fd2fc1db303ae3f906e98e8b21f2b51444c3e009d6662510e2
 
 ARG GIT_SHA=unknown
 LABEL org.opencontainers.image.source="https://github.com/DeradoZA/tf2sa" \
