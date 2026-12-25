@@ -1,0 +1,13 @@
+# TF2 patches reach the game servers through a new upstream image (ADR 0010). This opens
+# the update PR; the gameserver workflow then boots and checks every server type.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /gameserver
+    schedule:
+      # "daily" would skip weekends, when most people play.
+      interval: cron
+      cronjob: "0 6 * * *"
+      timezone: Africa/Johannesburg
+    commit-message:
+      prefix: "gameserver"

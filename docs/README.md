@@ -28,6 +28,7 @@ this folder holds the canonical technical reference.
 | [stats.md](./stats.md) | Field-by-field mapping of the logs.tf JSON response to the database. |
 | [known-issues.md](./known-issues.md) | Honest register of technical debt and rough edges. |
 | [structurizr/](./structurizr/) | Structurizr C4 model (DSL source of the architecture diagrams). |
+| [../gameserver/README.md](../gameserver/README.md) | TF2 game servers (6v6, highlander, MGE, pub): running and scaling servers, deploy, host setup. |
 
 ## Decisions (ADRs)
 
@@ -42,6 +43,7 @@ The *why* behind non-obvious choices lives in [decisions/](./decisions/):
 - [0007 — Curated uploader allowlist](./decisions/0007-curated-uploader-allowlist.md)
 - [0008 — Embedded DuckDB analytics read layer](./decisions/0008-duckdb-analytics-read-layer.md)
 - [0009 — Drop MariaDB — DuckDB becomes the system of record](./decisions/0009-drop-mariadb.md)
+- [0010 — Self-hosted TF2 game servers on the website's host](./decisions/0010-gameserver-hosting.md)
 
 ## Keeping docs in sync
 

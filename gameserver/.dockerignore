@@ -1,0 +1,8 @@
+*
+!Dockerfile
+!entrypoint.sh
+!healthcheck.sh
+!rcon.sh
+!cfg/
+!plugins/
+!types/

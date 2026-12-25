@@ -1,0 +1,59 @@
+# Every server type we can run. Admins scale each one on the host, like pods:
+#
+#   sudo docker compose up -d --wait --no-recreate --scale mge=2 mge
+#
+# Nothing here is per server: each container claims its own number, port and Steam token
+# when it starts (entrypoint.sh). So no container_name and no ports, which prevent scaling.
+#
+# Beside this file: .env (VERSION) and shared.env (passwords and upload keys), both written
+# by the deploy. See README.md.
+name: tf2sa-gameserver
+
+x-server: &server
+  image: ghcr.io/deradoza/tf2sa-gameserver:${VERSION:?set the image tag}
+  profiles: [manual] # a bare "up -d" starts nothing; naming a type still works
+  network_mode: host # usual for srcds: UDP performance, correct public IP
+  restart: unless-stopped
+  stop_grace_period: 30s
+  # The website shares this host: if memory runs out, the kernel kills a game server first.
+  oom_score_adj: 800
+  mem_limit: 1200m
+  # Plugins are third-party code, next to the website.
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+  env_file: [shared.env]
+  volumes:
+    - maps:/home/tf2/server/tf/maps # shared, so each map is downloaded once
+    - state:/state # locks, and each server's logs, demos and ratings
+    - type: bind # one Steam token per line; admins edit it, deploys never do
+      source: ${TOKENS_DIR:-../tf2sa-tokens}
+      target: /tokens
+      read_only: true
+      bind: { create_host_path: false }
+  logging:
+    driver: json-file
+    options: { max-size: 20m, max-file: "5" }
+
+x-env: &env
+  DOWNLOAD_URL: https://fastdl.serveme.tf/
+  MIN_FREE_MB: ${MIN_FREE_MB:-1000} # a server refuses to start with less host memory free
+
+# One service per directory in types/.
+services:
+  6v6:
+    <<: *server
+    environment: { <<: *env, SERVER_TYPE: 6v6 }
+  highlander:
+    <<: *server
+    environment: { <<: *env, SERVER_TYPE: highlander }
+  mge:
+    <<: *server
+    environment: { <<: *env, SERVER_TYPE: mge }
+  pub:
+    <<: *server
+    environment: { <<: *env, SERVER_TYPE: pub }
+
+volumes:
+  maps:
+  state:

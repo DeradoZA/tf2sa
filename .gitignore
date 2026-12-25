@@ -164,3 +164,6 @@ scripts/mariadb/update_procs.sql
 # Local DuckDB analytics cache (derived from MariaDB, rebuildable)
 *.duckdb
 *.duckdb.wal
+
+# Claude Code personal settings
+.claude/settings.local.json

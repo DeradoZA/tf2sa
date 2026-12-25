@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - main
+    # Game server changes have their own workflow; don't redeploy the website for them.
+    paths-ignore:
+      - "gameserver/**"
+      - ".github/workflows/gameserver.yml"
+      - ".github/dependabot.yml"
   workflow_dispatch:
 
 env:
