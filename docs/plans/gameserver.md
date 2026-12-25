@@ -1,8 +1,8 @@
 # TF2 game servers
 
-Status (2026-12-23): one 6v6 server (`sixes-1`) has run on EC2 since 2026-12-22, and a player has
-joined it. It uses the old design, with a list of servers. Scaling by type is built and tested
-locally, and not on the host yet.
+Status (2026-12-25): scaling by type runs on EC2. All four types have started there one at a
+time, with their Steam token accepted, and a player has joined. 6v6 is left running. A full match
+hasn't been played yet.
 
 **Goal:** run any number of TF2 servers of different types (6v6, highlander, MGE, pub and
 later others) for the South African community, on the website's EC2 host.
@@ -19,31 +19,22 @@ later others) for the South African community, on the website's EC2 host.
 
 ## Move to scaling by type
 
-In this order:
+Done on 2026-12-25. `sixes-1`, the server from the old design, is gone. Its volumes,
+`tf2sa-gameserver_sixes-1-*`, stay until removed by hand.
 
-- [x] Add a firewall rule for UDP 27015–27060, enough for 5 servers. Keep the old 27015–27020 rule for now.
-- [ ] Save `GAMESERVER_SECRETS` again in the new format (`shared.env.example`), without tokens.
-      The old workflow can't deploy `sixes-1` after this.
-- [ ] Deploy. It only stages: check `sixes-1` is still up. Compose calls it an orphan. Don't use
-      `--remove-orphans`, which would stop it.
-- [ ] Put the Steam token in `~/tf2sa-tokens/tokens.txt`.
-- [ ] With nobody playing, `sudo docker stop tf2sa-sixes-1`. It holds the same token. Then check
-      that `free -m` shows at least 1000 MB available, and note the figure here.
-- [ ] Start each type in turn, one at a time. Join it, and check memory and `rcon status`.
-- [ ] Once happy, remove `tf2sa-sixes-1` and the old firewall rule. Its volumes,
-      `tf2sa-gameserver_sixes-1-*`, stay until removed by hand.
-
-**Found while testing on EC2:**
-
-- [ ] TODO: `rcon status` from Docker's health check lost its connection while the server was
-      starting and then looped, using a full CPU core, on every type. Reproduced and fixed locally
-      with time limits in `healthcheck.sh` and `rcon.sh`. After the next restart on EC2, confirm
-      with `ps -C rcon -o pid,etimes,pcpu` that none is left.
-- [ ] TODO: change the RCON password. It's visible in the host's process list, and was shown in
-      a troubleshooting session.
-
-**To go back:** scale the running type to 0, then `sudo docker start tf2sa-sixes-1`. Another deploy
-removes that stopped container, so don't deploy again until you're happy.
+- [x] Firewall rule for UDP 27015–27060, enough for 5 servers
+- [x] `GAMESERVER_SECRETS` in the new format, and five Steam tokens on the host
+- [x] Each type started in turn. The host had about 1230 MB available before each one.
+- [x] `rcon status` from Docker's health check looped after losing its connection during startup,
+      using a full CPU core. Fixed with time limits, and confirmed on EC2.
+- [x] 6v6 and highlander started without a league config. They now load ETF2L's for the map.
+- [ ] Change the RCON password
+- [ ] Remove the old 27015–27020 firewall rule, which the new one covers
+- [ ] TODO: restart outdated servers by themselves once they've been empty for 5 minutes, and
+      deploy `main` automatically. Only restart servers that are already running, never start
+      others. Go back to the previous version if the new one isn't healthy, and give admins a
+      way to pause it before a match. Until then, both steps are done by hand.
+- [ ] Reboot the host at a quiet time. It has updates waiting for one.
 
 ## Sizing the host
 
@@ -62,7 +53,10 @@ Update this as we measure. It covers the game servers only; add the website's ow
 | Memory, per idle server | 0.65 GB, with a brief 1.4 GB seen in the first minute | measured |
 | Memory, MGE after five map changes with 12 bots | peaked at 0.76–0.84 GB, so each server is capped at 1.2 GB | measured, but not with real players |
 | Memory, 6v6 after five map changes with 12 bots, recording | peaked at 0.76–0.80 GB | measured, but not with real players |
-| Memory and CPU with players | unknown | measure in step 1 |
+| Memory on EC2 just after starting: MGE / highlander / pub / 6v6 | 0.57 / 0.67 / 0.69 / 0.64 GB | measured 2026-12-25 |
+| CPU on EC2, 6v6 with nobody or one player | 6–12% of a core, at a steady 66 frames a second | measured 2026-12-25 |
+| CPU steal on the t3.small | 1.5% on average, with bursts of up to 26% over 5 seconds | measured 2026-12-25 |
+| Memory and CPU in a full match | unknown | measure in step 1 |
 
 | Stage | Disk | Memory (idle) |
 |-------|------|---------------|
@@ -115,7 +109,7 @@ image name `ghcr.io/deradoza/…`.
 ## Not yet verified
 
 - Map downloads by a joining player.
-- Highlander, MGE and pub on the host, and any server with real players in numbers.
-- CPU use with players.
+- Any server with real players in numbers: CPU, memory and stutter during CPU steal.
+- Dependabot auto-merge, until the first TF2 patch after merging.
 - Uploads to logs.tf and demos.tf.
 - The 6v6 and highlander map lists against the current ETF2L season.

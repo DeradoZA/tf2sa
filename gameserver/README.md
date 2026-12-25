@@ -155,9 +155,13 @@ and restarts at each map change, so do this promptly:
    [upstream release](https://github.com/melkortf/tf2-servers/releases) and opens a PR. If
    you can't wait, run it from GitHub → Insights → Dependency graph → Dependabot, or update
    the tag and digest in `Dockerfile` yourself.
-2. Check that the build passed. The smoke test boots every type, and fails if the image is
-   still behind.
-3. Merge, [deploy](#deploy), and apply it to the running servers.
+2. The build boots and checks every type, and fails if the image is still behind. If it passes
+   and the PR only moves the base image to another 4.x version, the workflow merges it and
+   publishes the new image from `main`. Anything else waits for a person.
+3. [Deploy](#deploy) the new version, listed in the build run on `main`, and apply it to the
+   running servers. That part is never automatic.
+
+If `main` requires a review, the merge step fails and a person has to merge.
 
 Upstream's own auto-update is off because it downloads about 12 GB into every container.
 
