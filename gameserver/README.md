@@ -136,9 +136,10 @@ docker compose up -d --wait --no-recreate --scale mge=2 mge
 
 With `sudo docker compose exec 6v6 rcon <command>` on the host, or `rcon` in the game console:
 
-- **League config:** pick it for each match, e.g. `exec etf2l_6v6_5cp`,
-  `exec etf2l_9v9_stopwatch`. We don't load one by default, because that would override
-  your choice on every map change.
+- **League config:** 6v6 and highlander load the ETF2L config for the map on every map change:
+  the KOTH one on `koth_*` maps, otherwise 5CP for 6v6 and stopwatch for highlander. For another,
+  e.g. `exec etf2l_golden_cap` or `exec etf2l_9v9_5cp`, run it after the map has loaded. It lasts
+  until the next map change.
 - **Map:** `changelevel cp_process_f12`. Maps come from the
   [serveme.tf](https://fastdl.serveme.tf/) mirror, for the server and for players.
 

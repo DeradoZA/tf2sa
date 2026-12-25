@@ -65,7 +65,28 @@ check_type() (
     value="${value#\"}"
     ok "$cvar" grep -qF "\"$cvar\" = \"${value%\"}\"" <<<"$(rcon "$cvar")"
   done < <(sed '/^exec tf2sa_match/{r cfg/tf2sa_match.cfg
-d}' "types/$type/type.cfg" | grep -E '^[a-z_]+ ')
+d}' "types/$type/type.cfg" | grep -E '^[a-z_]+ ' | grep -v '^exec ')
+  if [ -n "${KOTH_CFG:-}" ]; then
+    # The league config must be in force on the first map, and the KOTH one after a map change.
+    league() { # league CONFIG
+      while read -r cvar value; do
+        ok "$1: $cvar $value" has "\"$cvar\" = \"$value\"" "$(rcon "$cvar")"
+      done < <(docker exec "$c" grep -hE '^mp_(winlimit|windifference|timelimit|maxrounds) ' "tf/cfg/$1.cfg" | tr -d '\r')
+      whitelist="$(rcon mp_tournament_whitelist)"
+      ok "$1: league whitelist" has '= "cfg/etf2l_whitelist_' "$whitelist"
+      ok "$1: no random crits" has '= "0"' "$(rcon tf_weapon_criticals)"
+    }
+    league "$(sed -n 's/^exec \(etf2l_[a-z0-9_]*\)$/\1/p' "types/$type/type.cfg")"
+    koth="$(grep -m1 '^koth_' "types/$type/mapcycle.txt")"
+    rcon "changelevel $koth" >/dev/null 2>&1 || true
+    for _ in $(seq 30); do
+      sleep 2
+      if has "map +: $koth " "$(rcon status 2>/dev/null)"; then break; fi
+    done
+    sleep 3
+    ok "changes to $koth" has "map +: $koth " "$(rcon status)"
+    league "$KOTH_CFG"
+  fi
   ok "plugins listed" has "Listing [0-9]+ plugins" "$list"
   ok "no failed plugins" hasnt "<(Failed|Error|Bad Load)>" "$list"
 

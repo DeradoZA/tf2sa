@@ -79,6 +79,14 @@ fetch_map() {
 mapfile -t maps < <({ echo "$start_map"; cat "$type_dir/mapcycle.txt"; } | grep -E '^[A-Za-z0-9_]+$' | awk '!seen[$0]++')
 for map in "${maps[@]}"; do fetch_map "$map"; done
 
+# TF2 runs cfg/<map>.cfg after server.cfg, so KOTH maps can replace the type's league config.
+if [ -n "${KOTH_CFG:-}" ]; then
+  [ -f "$tf/cfg/$KOTH_CFG.cfg" ] || { echo "[tf2sa] config '$KOTH_CFG' not in image" >&2; exit 1; }
+  for bsp in "$tf"/maps/koth_*.bsp; do
+    echo "exec $KOTH_CFG" > "$tf/cfg/$(basename "$bsp" .bsp).cfg"
+  done
+fi
+
 # Start on the first map we have. With none, fail and let Docker retry: a stock map would
 # look healthy, but MGE for one doesn't run on it.
 start_map=""
