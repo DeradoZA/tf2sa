@@ -119,7 +119,7 @@ On the host, in `~/tf2sa-pugbot`:
 | "This channel has not been set up" | Run `/setup` in that channel |
 | "Could not find an available server" | Every server is down or has players. `/vacate` shows what the bot sees for each one |
 | Map didn't change | The bot can't tell. Check the server's log: the map may be missing, or the RCON password wrong |
-| Pug is stuck | `/stop` if it's still filling, `/kick` during the ready check. Otherwise wait: the vote ends after 1 minute and the server search after about 2. As a last resort, `sudo docker compose restart` ends every pug |
+| Pug is stuck | `/stop` if it's still filling, `/kick` during the ready check. Otherwise wait: the vote ends after 1 minute and the server search after 2 to 8, depending on whether the servers answer (longer with several that don't). As a last resort, `sudo docker compose restart` ends every pug |
 | RCON password changed | Update `PUGBOT_SECRETS` too, then deploy |
 
 The volumes hold channel modes and finished pugs, including players' Discord IDs. Finished pugs are

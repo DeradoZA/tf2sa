@@ -78,8 +78,12 @@ jobs:
 
           mkdir -p ~/.ssh staged
           printf '%s\n' "$SSH_KEY" > ~/.ssh/pugbot
-          # Lines are "host type key". Pin the key to whatever EC2_HOST holds (name or IP).
-          awk -v h="$HOST" 'NF >= 3 && $1 !~ /^#/ {print h, $2, $3}' <<< "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # Pin the key to whatever EC2_HOST holds (name or IP). As in gameserver.yml, lines may
+          # be "host type key" or "type key".
+          while read -r a b c _; do
+            if [[ "$a" =~ ^(ssh-|ecdsa-|sk-) ]]; then printf '%s %s %s\n' "$HOST" "$a" "$b"
+            elif [[ "$a" != \#* && -n "${c:-}" ]]; then printf '%s %s %s\n' "$HOST" "$b" "$c"; fi
+          done <<< "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           [ -s ~/.ssh/known_hosts ] || { echo "EC2_KNOWN_HOSTS has no key lines"; exit 1; }
 
           printf '%s\n' "$SECRETS" | tr -d '\r' > staged/pugbot.env
