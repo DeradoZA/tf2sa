@@ -1,0 +1,100 @@
+name: pugbot
+
+# Builds and deploys the Discord pug bot (pugbot/). It shares the website's host, but not its
+# deploys (ci.yml/cd.yml).
+#   build:  PRs and pushes to main that touch pugbot/**. Pushes to main publish to GHCR.
+#   deploy: manual, from main only. It restarts the bot, which ends any pug being filled or
+#           voted on. Roll back by deploying an older tag. See pugbot/README.md.
+
+on:
+  pull_request:
+    paths: &paths
+      - "pugbot/**"
+      - ".github/workflows/pugbot.yml"
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Image tag to deploy, e.g. sha-abc1234 (listed in the build run and on GHCR)"
+        required: true
+        type: string
+
+env:
+  IMAGE: ghcr.io/deradoza/tf2sa-pugbot
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: build image and run the tests
+        run: docker build pugbot/ -t "$IMAGE:sha-${GITHUB_SHA::7}"
+
+      - name: log in to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: push image
+        if: github.event_name == 'push'
+        run: |
+          docker push "$IMAGE:sha-${GITHUB_SHA::7}"
+          echo "Deploy with version \`sha-${GITHUB_SHA::7}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: gameserver # shared with the game servers: same host, same admins
+    concurrency: pugbot-deploy
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: deploy to the host
+        env:
+          VERSION: ${{ inputs.version }}
+          SECRETS: ${{ secrets.PUGBOT_SECRETS }}
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+          HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "invalid version"; exit 1; }
+          HOST="$(printf '%s' "$HOST" | tr -d '[:space:]')"
+
+          mkdir -p ~/.ssh staged
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/pugbot
+          # Pin the key to whatever EC2_HOST holds (name or IP). As in gameserver.yml, lines may
+          # be "host type key" or "type key".
+          while read -r a b c _; do
+            if [[ "$a" =~ ^(ssh-|ecdsa-|sk-) ]]; then printf '%s %s %s\n' "$HOST" "$a" "$b"
+            elif [[ "$a" != \#* && -n "${c:-}" ]]; then printf '%s %s %s\n' "$HOST" "$b" "$c"; fi
+          done <<< "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          [ -s ~/.ssh/known_hosts ] || { echo "EC2_KNOWN_HOSTS has no key lines"; exit 1; }
+
+          printf '%s\n' "$SECRETS" | tr -d '\r' > staged/pugbot.env
+          for key in DISCORD_BOT_TOKEN DISCORD_CLIENT_ID DISCORD_GUILD_ID TF2_SERVERS RCON_PASSWORD; do
+            grep -q "^$key=." staged/pugbot.env || { echo "PUGBOT_SECRETS has no $key"; exit 1; }
+          done
+          echo "VERSION=$VERSION" > staged/.env
+          cp pugbot/docker-compose.yml staged/
+
+          remote() { ssh -i ~/.ssh/pugbot -o StrictHostKeyChecking=yes "ubuntu@$HOST" "$@"; }
+          # Pull before replacing the files, so a bad version leaves the running bot alone.
+          remote "sudo docker pull -q $IMAGE:$VERSION"
+          tar -C staged -c . | remote 'umask 077; mkdir -p tf2sa-pugbot; tar -x -C tf2sa-pugbot'
+          remote bash -s < pugbot/scripts/apply.sh

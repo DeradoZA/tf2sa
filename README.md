@@ -76,6 +76,7 @@ Full rationale: [docs/architecture/overview.md](docs/architecture/overview.md#te
 │   ├── TF2SA.Benchmarks/       # BenchmarkDotNet
 │   └── TF2SA.Tests.Unit/       # xUnit tests
 ├── frontend/                   # Angular 15 SPA (atomic-design components)
+├── pugbot/                     # Discord pug bot (Node/TypeScript), deployed separately
 ├── scripts/
 │   ├── backup-duckdb.sh        # periodic DuckDB data-file backup
 │   └── iac/                    # host bootstrap + nginx config

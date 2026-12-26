@@ -1,0 +1,33 @@
+# The Discord pug bot. Its own Compose project, because the website's deploy runs
+# "docker compose down -v", which would end every active pug and delete the bot's volumes.
+#
+# Beside this file: .env (VERSION) and pugbot.env (settings and secrets, see
+# pugbot.env.example). On the host, the deploy writes both. See README.md.
+name: tf2sa-pugbot
+
+services:
+  pugbot:
+    image: ghcr.io/deradoza/tf2sa-pugbot:${VERSION:-local}
+    build: .
+    init: true # node doesn't handle signals as PID 1, so stopping would take 10 seconds
+    restart: unless-stopped
+    mem_limit: 256m # it shares a small host with the website and game servers
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    env_file: [pugbot.env]
+    environment:
+      TZ: Africa/Johannesburg # "ready until" times are shown in the container's time zone
+    extra_hosts:
+      # Players and the bot use the same server address. Inside the container it must lead
+      # to this host directly, as RCON (TCP) is closed to the internet.
+      - "tf2sa.co.za:host-gateway"
+    volumes:
+      - channels:/app/data/channels # each channel's game mode
+      - games:/app/data/games # a record of each finished pug
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+volumes:
+  channels:
+  games:

@@ -1,0 +1,9 @@
+node_modules
+*~
+data/channels
+data/games
+todo.txt
+.vscode
+dist
+.env
+pugbot.env
