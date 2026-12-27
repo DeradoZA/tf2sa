@@ -171,11 +171,20 @@ Found while importing [`pugbot/`](../pugbot/) on 2026-12-25 and left for later, 
 When a player's other pug starts, `removePlayersFromOtherGames` removes them from this one but leaves
 its state alone. If this one is in its ready check, it goes ahead once the rest are ready: 3 of 4
 players in our test. It should go back to `ADD_REMOVE` and cancel its timer, as `removePlayer` does.
+From reading the code, a pug in its map vote or server search can lose players the same way.
 
 ### A failed Discord call can stop the bot — High
 Several calls have no error handling, such as `channel.send` in `sendMapVoteButtons` and
 `handleAfterAddFullAndUnready`, and `readyMsg.edit` in `readyPlayer`. Node exits on an unhandled
 rejection. Docker restarts the bot, but every pug in progress is lost.
+
+`/vacate` can do the same: Discord allows 80 characters on a button, and `setLabel` throws if a
+server's name, address, player count and map are longer. Keep server names short until it's cut to fit.
+
+### A full disk can stop the bot from starting — Medium
+`saveChannelGameMode` and the save in `handleFindServer` don't catch write errors, so the bot exits. If
+that leaves a half-written file in `data/channels`, `loadChannels` fails at every start until the
+file is deleted.
 
 ### Pugs in progress are lost on restart — High
 They exist only in memory, so each deploy or crash ends them without telling the players.
@@ -212,6 +221,10 @@ are affected, and several of its map versions are older than those in the server
 `npm audit` listed 15 vulnerable packages on 2026-12-25, 11 of them high, mostly under discord.js
 14.8. `npm audit fix` offers compatible updates for at least `undici` and `ws`. Test against a real
 Discord server afterwards, as the tests don't cover Discord.
+
+### Pugs only work in normal text channels — Low
+`/setup` accepts threads, voice chats and announcement channels, but `sendMsg` and the vote buttons
+send nothing there.
 
 ### Join links don't include a server password — Low
 If the TF2 servers get one, players need to be told it separately.

@@ -90,6 +90,9 @@ roll back, deploy an older tag. If you added or changed a command, register them
 cd ~/tf2sa-pugbot && sudo docker compose run --rm pugbot node dist/register.js
 ```
 
+Old images stay on the host. Remove one with
+`sudo docker image rm ghcr.io/deradoza/tf2sa-pugbot:<old tag>`, but keep the last for a rollback.
+
 ### First-time setup
 
 1. **Discord application:** take over the existing one from its owner, or create one at

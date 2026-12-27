@@ -17,6 +17,9 @@ services:
     env_file: [pugbot.env]
     environment:
       TZ: Africa/Johannesburg # "ready until" times are shown in the container's time zone
+    # Docker's default network, not one of the project's own. There, TF2 servers on this host reply
+    # from a different address than the one queried, and gamedig ignores such replies.
+    network_mode: bridge
     extra_hosts:
       # Players and the bot use the same server address. Inside the container it must lead
       # to this host directly, as RCON (TCP) is closed to the internet.
