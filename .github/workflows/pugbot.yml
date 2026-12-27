@@ -3,8 +3,13 @@ name: pugbot
 # Builds and deploys the Discord pug bot (pugbot/). It shares the website's host, but not its
 # deploys (ci.yml/cd.yml).
 #   build:  PRs and pushes to main that touch pugbot/**. Pushes to main publish to GHCR.
-#   deploy: manual, from main only. It restarts the bot, which ends any pug being filled or
-#           voted on. Roll back by deploying an older tag. See pugbot/README.md.
+#   deploy: manual, from main (and feat/pugbot, for now). It restarts the bot, which ends any
+#           pug being filled or voted on. Roll back by deploying an older tag. See
+#           pugbot/README.md.
+#
+# TODO(after the first deploy test): publish and deploy from main only again.
+#   1. Remove the "# TEST" parts of the build and deploy jobs.
+#   2. Remove feat/pugbot from the gameserver GitHub Environment.
 
 on:
   pull_request:
@@ -32,14 +37,18 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      # TEST: feat/pugbot publishes too. A PR's own commit, as GITHUB_SHA is a temporary merge.
+      PUBLISH: ${{ github.event_name == 'push' || (github.head_ref == 'feat/pugbot' && github.event.pull_request.head.repo.full_name == github.repository) }}
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
 
       - name: build image and run the tests
-        run: docker build pugbot/ -t "$IMAGE:sha-${GITHUB_SHA::7}"
+        run: docker build pugbot/ -t "$IMAGE:sha-${SHA::7}"
 
       - name: log in to GHCR
-        if: github.event_name == 'push'
+        if: env.PUBLISH == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -47,13 +56,13 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: push image
-        if: github.event_name == 'push'
+        if: env.PUBLISH == 'true'
         run: |
-          docker push "$IMAGE:sha-${GITHUB_SHA::7}"
-          echo "Deploy with version \`sha-${GITHUB_SHA::7}\`" >> "$GITHUB_STEP_SUMMARY"
+          docker push "$IMAGE:sha-${SHA::7}"
+          echo "Deploy with version \`sha-${SHA::7}\`" >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/pugbot') # TEST
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: gameserver # shared with the game servers: same host, same admins
