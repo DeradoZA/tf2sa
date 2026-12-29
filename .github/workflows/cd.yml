@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - main
+    # The pug bot has its own workflow; don't redeploy the website for it.
+    paths-ignore:
+      - "pugbot/**"
+      - ".github/workflows/pugbot.yml"
   workflow_dispatch:
 
 env:

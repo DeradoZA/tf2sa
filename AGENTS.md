@@ -28,6 +28,11 @@ embedded DuckDB database, and serves them via an ASP.NET Core 10 API and an Angu
 - **Conventions & workflow:** [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Existing debt (don't be surprised):** [docs/known-issues.md](docs/known-issues.md)
 
+**`pugbot/` is separate:** a Discord bot in TypeScript that shares only the host with the
+website. The .NET conventions below don't apply to it. Read
+[docs/architecture/pugbot.md](docs/architecture/pugbot.md) before changing it, and
+[pugbot/README.md](pugbot/README.md) to run or deploy it.
+
 ## Conventions you must respect
 
 These trip up newcomers and automated changes most often:
@@ -63,6 +68,7 @@ These trip up newcomers and automated changes most often:
 | Add/change a table or column | [database.md — how to change the schema](docs/architecture/database.md#how-to-change-the-schema) |
 | Change an ingested field | [ingestion-pipeline.md](docs/architecture/ingestion-pipeline.md) + [docs/stats.md](docs/stats.md) |
 | Add a community uploader | [ADR 0007](docs/decisions/0007-curated-uploader-allowlist.md) (`LogsTF.Uploaders` config) |
+| Change the pug bot | [pugbot.md](docs/architecture/pugbot.md#common-changes) + [its known issues](docs/known-issues.md#pugbot) |
 | Build / run / test | [onboarding.md](docs/onboarding.md) |
 
 ## Working agreement

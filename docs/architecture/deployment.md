@@ -83,7 +83,9 @@ production, `environment.development.ts` (`https://localhost:5001/api/v1`) for d
 
 ## CI/CD pipelines (GitHub Actions)
 
-Two workflows in `.github/workflows/`:
+The pug bot runs on the same host with its own Compose project and workflow (`pugbot.yml`), described
+in [pugbot/README.md](../../pugbot/README.md#deploy). Changes to `pugbot/` alone don't redeploy the
+website. For the website, there are two workflows in `.github/workflows/`:
 
 ```mermaid
 flowchart LR

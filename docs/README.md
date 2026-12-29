@@ -19,6 +19,7 @@ this folder holds the canonical technical reference.
 | [architecture/database.md](./architecture/database.md) | Raw data model (embedded DuckDB, the system of record), ERD, schema workflow. |
 | [architecture/analytics-store.md](./architecture/analytics-store.md) | The DuckDB store: schema, writes, on-the-fly leaderboard queries, migration history. |
 | [architecture/deployment.md](./architecture/deployment.md) | Container topology, nginx/TLS, CI/CD, hosting, DuckDB backup. |
+| [architecture/pugbot.md](./architecture/pugbot.md) | The Discord pug bot: life of a pug, code map, saved data. To run it: [pugbot/README.md](../pugbot/README.md). |
 
 ## Reference
 
@@ -42,6 +43,7 @@ The *why* behind non-obvious choices lives in [decisions/](./decisions/):
 - [0007 — Curated uploader allowlist](./decisions/0007-curated-uploader-allowlist.md)
 - [0008 — Embedded DuckDB analytics read layer](./decisions/0008-duckdb-analytics-read-layer.md)
 - [0009 — Drop MariaDB — DuckDB becomes the system of record](./decisions/0009-drop-mariadb.md)
+- [0011 — Adopt pugbot into this repository](./decisions/0011-adopt-pugbot.md)
 
 ## Keeping docs in sync
 
