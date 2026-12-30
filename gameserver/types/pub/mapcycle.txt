@@ -1,0 +1,8 @@
+pl_upward
+koth_harvest_final
+pl_badwater
+cp_gorge
+koth_viaduct
+pl_borneo
+cp_dustbowl
+ctf_2fort

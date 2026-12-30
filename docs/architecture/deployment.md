@@ -39,6 +39,9 @@ flowchart TB
     certvol -.->|mounted| proxy
 ```
 
+The same host also runs the TF2 game servers, as a separate Compose project
+(`tf2sa-gameserver`). See [gameserver/README.md](../../gameserver/README.md).
+
 ### Container roles
 
 | Container | Image | Ports | Notes |
@@ -83,9 +86,11 @@ production, `environment.development.ts` (`https://localhost:5001/api/v1`) for d
 
 ## CI/CD pipelines (GitHub Actions)
 
-The pug bot runs on the same host with its own Compose project and workflow (`pugbot.yml`), described
-in [pugbot/README.md](../../pugbot/README.md#deploy). Changes to `pugbot/` alone don't redeploy the
-website. For the website, there are two workflows in `.github/workflows/`:
+Two workflows in `.github/workflows/` build and deploy the website. Two more handle projects that run
+on the same host, each with its own Compose project: `gameserver.yml` for the
+[game servers](../../gameserver/README.md), and `pugbot.yml` for the
+[pug bot](../../pugbot/README.md#deploy). Changes to `gameserver/` or `pugbot/` alone don't redeploy
+the website:
 
 ```mermaid
 flowchart LR

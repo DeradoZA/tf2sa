@@ -1,0 +1,3 @@
+# Written by the deploy, or by you for local runs (see README.md)
+.env
+shared.env

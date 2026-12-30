@@ -70,6 +70,7 @@ These trip up newcomers and automated changes most often:
 | Add a community uploader | [ADR 0007](docs/decisions/0007-curated-uploader-allowlist.md) (`LogsTF.Uploaders` config) |
 | Change the pug bot | [pugbot.md](docs/architecture/pugbot.md#common-changes) + [its known issues](docs/known-issues.md#pugbot) |
 | Build / run / test | [onboarding.md](docs/onboarding.md) |
+| TF2 game servers | [gameserver/README.md](gameserver/README.md) + [ADR 0010](docs/decisions/0010-gameserver-hosting.md) |
 
 ## Working agreement
 
@@ -79,6 +80,8 @@ These trip up newcomers and automated changes most often:
   those triggers in the same change. Record material decisions as a new ADR.
 - **Don't duplicate knowledge into assistant files.** Put durable knowledge in
   `docs/`; keep this file and the tool-specific shims thin.
+- **No git worktrees.** Work in the normal checkout and switch branches there. If it has
+  uncommitted changes in the way, ask first.
 - **Match surrounding style.** Follow existing patterns, naming, and comment density
   rather than introducing new idioms.
 
@@ -88,3 +91,14 @@ Assistant-specific files ([CLAUDE.md](CLAUDE.md),
 [.github/copilot-instructions.md](.github/copilot-instructions.md)) exist only so
 each tool discovers this guidance; they defer to this file. Keep vendor-neutral
 guidance **here**.
+
+### Claude Code guardrails
+
+[.claude/settings.json](.claude/settings.json) is shared with everyone who opens this repo
+in Claude Code. It and [its hook](.claude/hooks/ask-before-changes.py) make Claude ask
+before it changes git history (commits, pushes, merges, branch changes), GitHub (PRs,
+secrets, variables, workflow runs and deploys), AWS (anything but reads, and reads that
+return secrets), or connects to another machine (`ssh`, `scp`, `rsync` to a host). They
+block creating git worktrees. Reads such as `aws ... describe-*` and `gh secret list` run
+without asking. The hook needs `python3` on your `PATH`. Put personal overrides in
+`.claude/settings.local.json`, which git ignores.

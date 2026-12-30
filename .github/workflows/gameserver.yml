@@ -1,0 +1,161 @@
+name: gameserver
+
+# Builds and deploys the TF2 game servers (gameserver/). They share the website's host, but
+# not its deploys (ci.yml/cd.yml).
+#   build:  PRs and pushes to main that touch gameserver/**. Publishes to GHCR.
+#   automerge: merges Dependabot's base image updates (TF2 patches) once the build has passed.
+#   deploy: manual, and only stages: it puts an image, the compose file and the secrets on the
+#           host, and never touches running servers. Admins start and stop those with docker
+#           compose (gameserver/README.md). Roll back by staging an older tag.
+#
+# TODO(after the POC): publish and deploy from main only, so nothing unmerged reaches the host.
+#   1. In both "if: ... # POC" lines of the build job, keep only: github.event_name == 'push'
+#   2. In the deploy job's "if", add: && github.ref == 'refs/heads/main'
+#   3. Limit the gameserver GitHub Environment to main.
+
+on:
+  pull_request:
+    paths: &paths
+      - "gameserver/**"
+      - ".github/workflows/gameserver.yml"
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Image tag to put on the host, e.g. sha-abc1234 (listed in the build run and on GHCR). Leave empty to build and publish instead"
+        required: false
+        type: string
+
+env:
+  IMAGE: ghcr.io/deradoza/tf2sa-gameserver
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_dispatch' || inputs.version == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      # The runner image ships Docker 29.4.2, whose seccomp profile stops 32-bit programs such
+      # as srcds from opening sockets (moby/moby#52506). Test on the host's version instead.
+      - name: set up Docker
+        uses: docker/setup-docker-action@v5
+        with:
+          version: v29.5.3
+
+      - name: build image
+        run: docker build gameserver/ --build-arg GIT_SHA="$GITHUB_SHA" -t "$IMAGE:local"
+
+      - name: smoke test every server type
+        run: gameserver/scripts/smoke-test.sh
+
+      - name: log in to GHCR
+        if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') # POC
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: push image
+        if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') # POC
+        env:
+          # On a PR, GITHUB_SHA is a temporary merge commit. Use the branch's own.
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          tag="sha-${SHA::7}"
+          docker tag "$IMAGE:local" "$IMAGE:$tag"
+          docker push "$IMAGE:$tag"
+          echo "Deploy with version \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # Never touches running servers: an admin still deploys and restarts them.
+  automerge:
+    needs: build
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # Anything else, such as a new major version, waits for a person.
+      - name: check it only updates the TF2 base image
+        run: |
+          changes="$(gh pr diff "$PR" | grep -E '^(diff|[-+])')"
+          echo "$changes"
+          image='FROM ghcr\.io/melkortf/tf2-competitive:4\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}'
+          [ "$(wc -l <<<"$changes")" = 5 ]
+          grep -qxF 'diff --git a/gameserver/Dockerfile b/gameserver/Dockerfile' <<<"$changes"
+          grep -qxE -- "-$image" <<<"$changes"
+          grep -qxE -- "\+$image" <<<"$changes"
+
+      - name: merge the tested commit
+        run: gh pr merge "$PR" --squash --match-head-commit "$SHA"
+
+      # GitHub starts no workflow for a merge made with this token, so start the build that
+      # publishes the image.
+      - name: publish from main
+        run: gh workflow run gameserver.yml --ref main
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.version != '' # POC: any branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: gameserver
+    concurrency: gameserver-deploy
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: stage on the host
+        env:
+          VERSION: ${{ inputs.version }}
+          SECRETS: ${{ secrets.GAMESERVER_SECRETS }}
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+          HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          set -euo pipefail
+          umask 077
+          # It ends up in a remote command line.
+          [[ "$VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "invalid version"; exit 1; }
+
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/gameserver
+          # Pin the key to whatever EC2_HOST holds (a name, an IP or the EC2 DNS name), so the
+          # check doesn't depend on how the host is written. Lines may be "host type key" or
+          # "type key". A different machine still fails, because its key won't match.
+          HOST="$(printf '%s' "$HOST" | tr -d '[:space:]')"
+          while read -r a b c _; do
+            if [[ "$a" =~ ^(ssh-|ecdsa-|sk-) ]]; then printf '%s %s %s\n' "$HOST" "$a" "$b"
+            elif [[ -n "${c:-}" ]]; then printf '%s %s %s\n' "$HOST" "$b" "$c"; fi
+          done <<< "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          [[ -s ~/.ssh/known_hosts ]] || { echo "EC2_KNOWN_HOSTS has no key lines"; exit 1; }
+
+          cd gameserver
+          mkdir staged
+          printf '%s\n' "$SECRETS" | tr -d '\r' > staged/shared.env
+          scripts/check-secrets.sh staged/shared.env
+          echo "VERSION=$VERSION" > staged/.env
+          cp docker-compose.yml staged/
+          remote() { ssh -i ~/.ssh/gameserver -o StrictHostKeyChecking=yes "ubuntu@$HOST" "$@"; }
+          tar -C staged -c . | remote 'umask 077; rm -rf tf2sa-gameserver.new; mkdir tf2sa-gameserver.new; tar -x -C tf2sa-gameserver.new'
+          remote "bash -s -- $VERSION" < scripts/deploy.sh
