@@ -1,6 +1,11 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
+    "deny": [
+      "Bash(git worktree add *)",
+      "EnterWorktree",
+      "Agent(isolation:worktree)"
+    ],
     "ask": [
       "Bash(git am *)",
       "Bash(git branch -D *)",
@@ -29,7 +34,6 @@
       "Bash(git switch -C *)",
       "Bash(git switch -c *)",
       "Bash(git update-ref *)",
-      "Bash(git worktree add *)",
       "Bash(gh pr create *)",
       "Bash(gh pr merge *)",
       "Bash(gh secret set *)",
@@ -43,7 +47,6 @@
       "Bash(scp *)",
       "Bash(sftp *)",
       "Bash(rsync *)",
-      "EnterWorktree",
       "ExitWorktree"
     ]
   },

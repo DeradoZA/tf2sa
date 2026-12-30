@@ -8,7 +8,9 @@ Asks before:
   secrets or credentials
 - ssh, scp, sftp, mosh, and rsync to another machine
 
-Backs up the permissions.ask rules in .claude/settings.json, which miss forms such as
+Blocks `git worktree add`: work in the normal checkout (AGENTS.md).
+
+Backs up the permissions rules in .claude/settings.json, which miss forms such as
 `git -C dir push`, `aws --profile x ec2 ...` or `bash -c '...'`. When unsure it asks.
 It also reads small local scripts the command runs (`bash x.sh`, `./x.sh`). Commands run
 by a Makefile, a script it can't find, or an SDK (boto3 and so on) are not detected.
@@ -30,6 +32,7 @@ ALWAYS = {
 }
 GLOBAL_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace",
                      "--exec-path", "--config-env", "--super-prefix", "--attr-source"}
+NO_WORKTREES = "git worktree add"
 BRANCH_LIST_ONLY = {"-a", "-r", "-v", "-vv", "-l", "-i", "-q", "--all", "--remotes",
                     "--verbose", "--list", "--ignore-case", "--show-current", "--column",
                     "--no-column", "--color", "--no-color", "--no-abbrev"}
@@ -131,7 +134,7 @@ def check_git(args, depth):
         if any(re.match(r"^\+?[^:/@][^:@]*:[^/]", n) for n in names):
             return "git fetch (updates a local branch)"
     if sub == "worktree" and names[:1] == ["add"]:
-        return "git worktree add (can create a branch)"
+        return NO_WORKTREES
     if sub == "remote" and names[:1] and names[0] in {"set-url", "add", "rename", "remove", "rm", "set-head"}:
         return f"git remote {names[0]}"
     if depth < 5 and re.match(r"^[\w-]+$", sub):
@@ -266,18 +269,21 @@ def scan(text, depth=0):
     return None
 
 
-def ask(reason):
+def decide(decision, reason):
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
-        "permissionDecision": "ask",
+        "permissionDecision": decision,
         "permissionDecisionReason": reason}}))
 
 
 if __name__ == "__main__":
     try:
         why = scan(json.load(sys.stdin).get("tool_input", {}).get("command") or "")
-        if why:
-            ask("Project rule (.claude/settings.json): approve before changes to git history, "
-                f"GitHub, AWS or a remote machine. Found: {why}")
+        if why and why.startswith(NO_WORKTREES):
+            decide("deny", "Project rule (AGENTS.md): no git worktrees. Work in the normal checkout and "
+                           "switch branches there.")
+        elif why:
+            decide("ask", "Project rule (.claude/settings.json): approve before changes to git history, "
+                          f"GitHub, AWS or a remote machine. Found: {why}")
     except Exception as e:
-        ask(f"The project permission hook failed ({type(e).__name__}), so please check this command yourself")
+        decide("ask", f"The project permission hook failed ({type(e).__name__}), so please check this command yourself")
