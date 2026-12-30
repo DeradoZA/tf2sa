@@ -86,9 +86,11 @@ production, `environment.development.ts` (`https://localhost:5001/api/v1`) for d
 
 ## CI/CD pipelines (GitHub Actions)
 
-Two workflows in `.github/workflows/` build and deploy the website. A third,
-`gameserver.yml`, handles the [game servers](../../gameserver/README.md), and changes to
-those alone don't trigger a website deploy:
+Two workflows in `.github/workflows/` build and deploy the website. Two more handle projects that run
+on the same host, each with its own Compose project: `gameserver.yml` for the
+[game servers](../../gameserver/README.md), and `pugbot.yml` for the
+[pug bot](../../pugbot/README.md#deploy). Changes to `gameserver/` or `pugbot/` alone don't redeploy
+the website:
 
 ```mermaid
 flowchart LR

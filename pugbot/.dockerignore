@@ -1,0 +1,7 @@
+# Only what the build needs. Keeps secrets and local pug data out of the image.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!src
+!data/maps.json

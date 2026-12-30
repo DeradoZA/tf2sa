@@ -4,11 +4,13 @@ on:
   push:
     branches:
       - main
-    # Game server changes have their own workflow; don't redeploy the website for them.
+    # The game servers and the pug bot have their own workflows; don't redeploy the website for them.
     paths-ignore:
       - "gameserver/**"
       - ".github/workflows/gameserver.yml"
       - ".github/dependabot.yml"
+      - "pugbot/**"
+      - ".github/workflows/pugbot.yml"
   workflow_dispatch:
 
 env:
