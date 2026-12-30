@@ -83,7 +83,7 @@ for map in "${maps[@]}"; do fetch_map "$map"; done
 if [ -n "${KOTH_CFG:-}" ]; then
   [ -f "$tf/cfg/$KOTH_CFG.cfg" ] || { echo "[tf2sa] config '$KOTH_CFG' not in image" >&2; exit 1; }
   for bsp in "$tf"/maps/koth_*.bsp; do
-    echo "exec $KOTH_CFG" > "$tf/cfg/$(basename "$bsp" .bsp).cfg"
+    printf 'exec %s\necho "[tf2sa] KOTH config loaded"\n' "$KOTH_CFG" > "$tf/cfg/$(basename "$bsp" .bsp).cfg"
   done
 fi
 

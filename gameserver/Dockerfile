@@ -24,6 +24,8 @@ COPY rcon.sh /usr/local/bin/rcon
 #   Stubbing steamcmd out keeps disk use flat and every server on the version we tested.
 # - Upstream's template forces SourceTV on at every map load, which makes fixstvslot reload
 #   the map in a loop on types without it. The entrypoint sets tv_enable per type instead.
+# - The echo tells the smoke test, through the container's log, that a map and its configs have
+#   loaded. RCON connections made before that can hang.
 # - Plugins that only suit some types start disabled, and types opt in with PLUGINS_ON.
 # - Logs, demos and SourceMod's databases become links into /state, set by the entrypoint.
 # - /state is the mount point of a named volume, which takes its ownership from the image, so
@@ -31,7 +33,7 @@ COPY rcon.sh /usr/local/bin/rcon
 USER root
 RUN printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/share/Steam/steamcmd/steamcmd.sh" \
  && sed -i '/^tv_enable /d' tf/cfg/server.cfg.template \
- && printf '\nexec tf2sa_base\nexec tf2sa_type\n' >> tf/cfg/server.cfg.template \
+ && printf '\nexec tf2sa_base\nexec tf2sa_type\necho "[tf2sa] configs loaded"\n' >> tf/cfg/server.cfg.template \
  && . /opt/tf2sa/types/match-plugins.env \
  && for p in mge $MATCH_PLUGINS; do mv "tf/addons/sourcemod/plugins/$p.smx" tf/addons/sourcemod/plugins/disabled/ || exit 1; done \
  && rm -f tf/addons/sourcemod/plugins/disabled/.gitkeep \

@@ -50,11 +50,35 @@ check_type() (
   has() { grep -qE -- "$1" <<<"$2"; }
   # shellcheck disable=SC2329
   hasnt() { ! has "$@"; }
-  rcon() { docker exec "$c" rcon "$@"; }
+  # Tries again, as a healthy server can miss one query while they all share a small CI runner.
+  rcon() {
+    local answer
+    for _ in 1 2 3 4; do
+      if answer="$(docker exec "$c" rcon "$@")"; then echo "$answer"; return; fi
+      echo "note  $type: no answer to rcon $*" >&2
+      sleep 3
+    done
+    return 1
+  }
+
+  # The server logs a line each time a map and its configs have loaded. Wait for that, as RCON
+  # connections made during a load can hang, and healthy only means that it answered once.
+  # shellcheck disable=SC2329 # used through ok
+  loaded() { # loaded LINE TIMES
+    for _ in $(seq 60); do
+      if [ "$(docker logs "$c" 2>&1 | grep -cF "[tf2sa] $1")" -ge "$2" ]; then return; fi
+      sleep 1
+    done
+    return 1
+  }
+  # rglqol sees sv_pure change at boot and reloads the map about 15 seconds later.
+  loads=1
+  if [[ " $PLUGINS_ON " == *" rglqol "* ]]; then loads=2; fi
+  ok "first map loaded" loaded "configs loaded" "$loads"
 
   # A server that can't answer fails here, rather than passing the "hasnt" checks below.
   if ! status="$(rcon status)" || ! list="$(rcon 'sm plugins list')"; then
-    echo "FAIL  $type: no RCON answer"; exit 1
+    echo "FAIL  $type: no RCON answer"; docker logs --tail 40 "$c"; exit 1
   fi
   ok "starts on $START_MAP" has "map +: $START_MAP " "$status"
   ok "$MAXPLAYERS slots, SourceTV $STV" has "\($((MAXPLAYERS + STV)) max\)" "$status"
@@ -78,12 +102,8 @@ d}' "types/$type/type.cfg" | grep -E '^[a-z_]+ ' | grep -v '^exec ')
     }
     league "$(sed -n 's/^exec \(etf2l_[a-z0-9_]*\)$/\1/p' "types/$type/type.cfg")"
     koth="$(grep -m1 '^koth_' "types/$type/mapcycle.txt")"
-    rcon "changelevel $koth" >/dev/null 2>&1 || true
-    for _ in $(seq 30); do
-      sleep 2
-      if has "map +: $koth " "$(rcon status 2>/dev/null)"; then break; fi
-    done
-    sleep 3
+    docker exec "$c" rcon "changelevel $koth" >/dev/null 2>&1 || true # once: it drops the connection
+    ok "$koth and its config loaded" loaded "KOTH config loaded" 1
     ok "changes to $koth" has "map +: $koth " "$(rcon status)"
     league "$KOTH_CFG"
   fi
@@ -110,7 +130,7 @@ d}' "types/$type/type.cfg" | grep -E '^[a-z_]+ ' | grep -v '^exec ')
 # An image a TF2 patch behind can't take players and restarts on every map change.
 rc=0
 tf2="$(docker exec tf2sa-smoke-6v6-1 sed -n 's/^ServerVersion=\([0-9]*\).*/\1/p' tf/steam.inf)"
-answer="$(curl -fsS "https://api.steampowered.com/ISteamApps/UpToDateCheck/v1/?appid=440&version=$tf2" || true)"
+answer="$(curl -fsS --retry 4 --retry-all-errors --max-time 15 "https://api.steampowered.com/ISteamApps/UpToDateCheck/v1/?appid=440&version=$tf2" || true)"
 if [[ "$answer" == *'"up_to_date":true'* ]]; then
   echo "ok    TF2 $tf2 is current"
 else
